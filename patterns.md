@@ -81,6 +81,29 @@ For a server to run it just needs two elements (lines):
 Without a port, the OS can't create the listening socket.
 Without a base filesystem, the program doesnt not know what file read
 
+## CONFIG Architecture: `Config` OWNS `ServerConfig`
+
+A Config class is composed of one or multiple ServerConfig(s).
+There is a vector of `ServerConfig` in `Config`
+
+```c++
+class Config
+{
+	private:
+	std::vector<ServerConfig> serverConfigs
+}
+```
+- Instead of having a Config enumerating each line object.
+- I should have one General Context object `MainContext` and another `ServerContext`
+- I can break it into different subojects `Error` `Root` `Listen` `Location`
+- `ServerBegin` and `ServerEnd` should'nt even big stored as they will come up during the parsing.
+
+it seems that those object `Error` `Root` `Listen` `Location` can all be represented in different data structure:
+- a `Class` that will save the (most of the time) 2 strings (key and value) of the Object and parse out what need to be parsed like the specific error code for `Error`
+- a `struct` that will just save the key and values pretending there is a higher level parser that will extract the key and value: the struct will just behave as a storage
+- a `vector` of `std::string` or a `map` of `std::string` that will like the struct, just store the data that has been extracted out of the config file
+
+The best choice seems to be the `class` as most we need to have individual parser for each object and each line - at a higher level we could read word by word and when reading that specific word, call the `static` parser and make the object.
 
 ## THE COMPILE TIME RUN TIME ANALOGY
 Parsing the config file can be seen as the compile time.
