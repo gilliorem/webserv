@@ -105,6 +105,30 @@ it seems that those object `Error` `Root` `Listen` `Location` can all be represe
 
 The best choice seems to be the `class` as most we need to have individual parser for each object and each line - at a higher level we could read word by word and when reading that specific word, call the `static` parser and make the object.
 
+
+## MORE VAR IN OUR CONFIG FILE
+There a lot more variables that need to specified in the config file.
+Those variable will be identify by the key or the first part of the key in an enum that will list them: something like
+```c++
+enum ConfigToken
+{
+	ERROR_TOK, // error_
+	SERVER_BEG_TOK, // --//SERVER-BEGIN//--
+	LISTEN_TOK, // listen
+	LOCATION_TOK, // location
+	SERVER_END_TOK, // --//SERVER-END//--
+	ALLOWED_METHOD_TOK, // allowed_method
+	REDIRECT_TOK, // rewrite
+	CGI_TOK, // cgi_ext
+	UPLOAD_TOK, // upload_store
+	CLIENT_HEADER_TIMEOUT_TOK, // client_header_timeout
+	SERVER_SENDBACK_TIMEOUT_TOK // send_timeout
+}
+```
+And there might be more (one for `keepalive timeout` and another for `client_body_timeout`)
+
+In my current logic, some of these `ConfigToken` will also be represented by a `class`: for those that do not just represent a separation word unlike `SERVER_BEG_TOK` and in the parsing logic, seeing one of these word would instantiate the object itself and parse the key and value properly and call another `Object::parse()` that it self, will call another `Object::parse()` until the whole file is parsed. I see how we could use recursion to solve this.
+
 ## THE COMPILE TIME RUN TIME ANALOGY
 Parsing the config file can be seen as the compile time.
 Starting the server loop using Config attributes can be seen as the runtime.
