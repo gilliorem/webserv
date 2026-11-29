@@ -35,7 +35,7 @@ std::vector<std::string>getLinesFromFile(const std::string& filePath)
     return lines;
 }
 
-std::vector<std::string> splitSocketAddr(const std::string socketAddr)
+std::vector<std::string> splitSocketAddr(const std::string &socketAddr)
 {
     size_t findColon = socketAddr.find(":");
     std::vector<std::string> socketPair;
@@ -173,9 +173,8 @@ class Error
             std::string errorNumber = errorWords[0].substr(underscorePos);
             std::cout << "Error number: " << errorNumber << std::endl;
         }
-
-		errorCfg._key = errorWords[0].substr(errorWords[0].find("_"));
-		return Expected<Error>::success(errorCfg);
+	errorCfg._key = errorWords[0].substr(errorWords[0].find("_"));
+	return Expected<Error>::success(errorCfg);
 		
     }
 };
@@ -199,7 +198,7 @@ bool identifyToken(const std::string& confLine, ConfigToken confTok)
     // can split the values of the confLine into a vector of strings and that would give us our Tokens
     // for this specific reason we will change the error_404 format to error 404 
 
-    std::vector<std::string> confWords = getWords(confLine) // I don't know if I should name this var `tokenList` instead?
+    std::vector<std::string> confWords = getWords(confLine); // I don't know if I should name this var `tokenList` instead?
     std::vector<std::string>::iterator wordIt = confWords.begin();
     std::vector<std::string> tokens;
     while (wordIt != confWords.end())
@@ -231,8 +230,7 @@ bool identifyToken(const std::string& confLine, ConfigToken confTok)
             std::cout << "Error: " << *wordIt << " is not in the token list.\n";
             return false;
         }
-            
-        wordIt++;
+	++wordIt;
     }
 
     wordIt = confWords.begin();
@@ -241,17 +239,37 @@ bool identifyToken(const std::string& confLine, ConfigToken confTok)
         switch(confTok)
         {
             case ERROR_TOK:
-                Error::parse(*wordIt);
+                Error::parser(*wordIt);
                 break;
-        }
-
-        wordIt++;
+	    case SERVER_BEG_TOK:
+		;
+	    case LISTEN_TOK:
+		Listen::parser(*wordIt);
+	    case LOCATION_TOK:
+		;//TODO
+	    case SERVER_END_TOK:
+		;//TODO		
+	    case ALLOWED_METHOD_TOK:
+		;//TODO
+	    case REDIRECT_TOK:
+		;
+	    case CGI_TOK:
+		;
+	    case UPLOAD_TOK:
+		;
+	    case CLIENT_HEADER_TIMEOUT_TOK:
+		;
+	    case SERVER_SENDBACK_TIMEOUT_TOK:
+		;
+	}		
+		wordIt++;
     }
 
     return true;
 
 }
 
+// the Config parser function must call the Serverconfig parser function which will call its parser function
 class Config
 {
 	public:
