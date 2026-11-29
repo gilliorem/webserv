@@ -20,7 +20,7 @@ enum ConfigToken
     UPLOAD_TOK,
     CLIENT_HEADER_TIMEOUT_TOK,
     SERVER_SENDBACK_TIMEOUT_TOK
-}
+};
 
 std::vector<std::string>getLinesFromFile(const std::string& filePath)
 {
@@ -156,14 +156,14 @@ class Error
     Error():_key(""), _value("") {}
     static Expected<Error>parser(const std::string &errorLine)
     {
-        Error error;
+        Error errorCfg;
         std::vector<std::string> errorWords = getWords(errorLine);
         if (errorWords.size() != 3)
         {
             return Expected<Error>::fail("The Error container should have two values");
         }
         // I want to check for `error_xxx` and then parse the number: 
-        if (errorWords[0].find("error_") == std::string::npos())
+        if (errorWords[0].find("error_") == std::string::npos)
         {
             return Expected<Error>::fail("error string doesnt match the 'error_' format");
         }
@@ -173,6 +173,10 @@ class Error
             std::string errorNumber = errorWords[0].substr(underscorePos);
             std::cout << "Error number: " << errorNumber << std::endl;
         }
+
+		errorCfg._key = errorWords[0].substr(errorWords[0].find("_"));
+		return Expected<Error>::success(errorCfg);
+		
     }
 };
 
