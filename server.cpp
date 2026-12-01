@@ -87,7 +87,7 @@ class Request
         std::map<std::string, std::string> headers;
         std::string body;
 
-        bool parse(char* buffer, int clientFd, const std::string& root);
+        bool parse(char* buffer, int clientFd);
 };
 
 bool checkMethod(const std::string& method)
@@ -101,29 +101,17 @@ bool checkMethod(const std::string& method)
 }
 
 // handle directory case - huge file - filepath contain '..' (shouldnt be able to go back)
-bool checkPath(const std::string& path, const std::string& root)
+bool checkPath(const std::string& path)
 {
-	if (path.length() == 0 || path.length() > 1024)
+	if (path.empty() || path.length() > 1024)
 	{
-		std::cout << "wrong path\n";
+		std::cout << "Wrong path\n";
 		return false;
 	}
 
-	std::string globalPath = root + path;
-	struct stat fileInfo;
-
-	if (stat(globalPath.c_str(), &fileInfo) != 0)
-	{
-		std::cerr << "File " << globalPath << " doesnt exist\n";
-		return false;
-	}
-
-    // Handle directory
-    if (S_ISDIR(fileInfo.st_mode))
-    {
-        std::cout << globalPath << " is a directory\n";
+    // URL syntax validation
+    if (path[0] != '/')
         return false;
-    }
 
 	return true;
 }
@@ -139,7 +127,7 @@ bool checkVersion(const std::string& version)
 	return true;
 }
 
-bool Request::parse(char* buffer, int clientFd, const std::string& root)
+bool Request::parse(char* buffer, int clientFd)
 {
         std::vector<std::string> header_body = split(buffer, "\r\n\r\n");
 
@@ -177,14 +165,14 @@ bool Request::parse(char* buffer, int clientFd, const std::string& root)
         }
 	this->method = this->firstLine[0];
 
-	if (!checkPath(this->firstLine[1], root))
-        { 
-            Response response(404, "");
-            std::string message = response.generate();
-            write(clientFd, message.c_str(), message.size());
-	    close(clientFd);
-	    return false;
-        }
+    if (!checkPath(this->firstLine[1]))
+    { 
+        Response response(400, "Bad Request");
+        std::string message = response.generate();
+        write(clientFd, message.c_str(), message.size());
+        close(clientFd);
+        return false;
+    }
 	this->path = this->firstLine[1];
 
 	if (!checkVersion(this->firstLine[2]))
@@ -377,7 +365,7 @@ void Server::run()
 
 		// check request buffer
 		Request request;
-        if (!request.parse(buffer, clientFd, this->root))
+        if (!request.parse(buffer, clientFd))
             continue;
 
         std::string content;
@@ -423,10 +411,11 @@ int main(int argc, char* argv[])
 	}
 
 	//std::string macRoot = "/Users/regilliot/code/forty-two/webserv";
-	std::string root = "/home/regillio/Desktop/webserv";
+	//std::string root = "/home/regillio/Desktop/webserv";
     //std::string macRoot = "/Users/chenyuchi/CommonCore/webserv";
 	//std::string fortyTwoRoot = "/home/yucchen/CommonCore/webserv";
     //std::string root = "/home/yucchen/CommonCore/webserv";
+    std::string root = ".";
 
     Server server(port, root);
 
