@@ -276,6 +276,17 @@ bool Server::setup()
     return true;
 }
 
+bool isDirectory(const std::string& path)
+{ 
+    struct stat fileInfo;
+
+    // stat() retrives data about a file or directory and stores it in a struct stat
+    if (stat(path.c_str(), &fileInfo) != 0)
+        return false;
+
+    return S_ISDIR(fileInfo.st_mode);
+}
+
 // Can use binary mode for all file types: .txt, .html, .css, .png, .jpg, .pdf
 bool readFile(const std::string& path, std::string& content)
 {
@@ -370,6 +381,14 @@ void Server::run()
 
         std::string content;
         std::string filePath = this->root + request.path;
+
+        if (isDirectory(filePath))
+        {
+            if (filePath[filePath.size() - 1] != '/')
+                filePath += "/";
+
+            filePath += "index.html"; 
+        }
 
         if (!readFile(filePath, content))
         {
