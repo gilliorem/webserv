@@ -1,0 +1,15 @@
+For a bare minimum web server setup, you only need to handle five essential error pages: 400, 403, 404, 500, and 503.
+
+Status Code	Page Name	Why It's Essential
+400	Bad Request	Catches malformed URLs, broken cookies, or corrupted client requests.
+403	Forbidden	Protects restricted directories and files from unauthorized browsing.
+404	Not Found	Handles broken links, typos in URLs, and deleted pages (the most common error users see).
+500	Internal Server Error	Acts as the universal catch-all for backend crashes, script failures, or misconfigurations.
+503	Service Unavailable	Displays cleanly during planned maintenance or temporary traffic spikes.
+
+(Note: If you run a reverse proxy like Nginx in front of an app server, add 502 Bad Gateway to this list.)
+If you tell me:
+• Your web server software (Nginx, Apache, Caddy, IIS, etc.)
+• Whether you want a single generic error page or separate HTML files
+I can generate the exact configuration block and boilerplate HTML for you.
+

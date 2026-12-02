@@ -19,3 +19,12 @@ std::vector<std::string> split(const std::string& content, const std::string& de
 	return res;
 }
 
+int stoi98_stream(const std::string& str) {
+    std::istringstream iss(str);
+    int val;
+    if (!(iss >> val)) {
+        throw std::invalid_argument("stoi: conversion failed");
+    }
+    return val;
+}
+

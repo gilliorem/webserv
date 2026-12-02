@@ -1,4 +1,5 @@
-#include <algorithm>
+#include "utils.hpp"
+#include <map>
 #include <cctype>
 #include <string>
 #include <vector>
@@ -147,33 +148,58 @@ class Listen
         }
 };
 
+bool isErrorCodeInRange(std::string errorNum)
+{
+	if (errorNum.empty())
+		return false;
+	std::vector<std::string> errorNumbers;
+
+	errorNumbers.push_back("400");
+	errorNumbers.push_back("403");
+	errorNumbers.push_back("404");
+	errorNumbers.push_back("500");
+	errorNumbers.push_back("503");
+	std::vector<std::string>::iterator it;
+	for (it = errorNumbers.begin(); it != errorNumbers.end(); it++)
+	{
+		if (*it == errorNum)
+			return true;
+	}
+	return false;
+}
+
+std::map<int, std::string> mapErrorNumber(int errorNumber, const std::string& errorPage)
+{
+	std::map<int, std::string> res;
+	res[0] = errorNumber;
+	res[1] = errorPage;
+
+	return res;
+}
+
 class Error
 {
     private:
     std::string _key;
     std::string _value;
+	int _n;
     public:
-    Error():_key(""), _value("") {}
+    Error():_key("error 404"), _value("./www/error_page") {}
     static Expected<Error>parser(const std::string &errorLine)
     {
         Error errorCfg;
         std::vector<std::string> errorWords = getWords(errorLine);
         if (errorWords.size() != 3)
-        {
-            return Expected<Error>::fail("The Error container should have two values");
-        }
-        // I want to check for `error_xxx` and then parse the number: 
-        if (errorWords[0].find("error_") == std::string::npos)
-        {
-            return Expected<Error>::fail("error string doesnt match the 'error_' format");
-        }
-        else 
-        {
-            std::size_t underscorePos = errorWords[0].find("_");
-            std::string errorNumber = errorWords[0].substr(underscorePos);
-            std::cout << "Error number: " << errorNumber << std::endl;
-        }
-	errorCfg._key = errorWords[0].substr(errorWords[0].find("_"));
+            return Expected<Error>::fail("The Error line should have three values");
+        if (errorWords[0].find("error") == std::string::npos)
+            return Expected<Error>::fail("'error' not found");
+		if (isErrorCodeInRange(errorWords[1]) == false)
+			return Expected<Error>::fail("Error code is out of range");
+		errorCfg._key = errorWords[0] + errorWords[1];
+		// if there is a duplicate, it just gets overwritten
+		// map the error number with the .html page
+		errorCfg._n = stoi98_stream(errorWords[1]);
+		mapErrorNumber(errorCfg._n, errorWords[2]);
 	return Expected<Error>::success(errorCfg);
 		
     }
@@ -252,28 +278,25 @@ bool identifyToken(const std::string& confLine, ConfigToken confTok)
 	    case ALLOWED_METHOD_TOK:
 		;//TODO
 	    case REDIRECT_TOK:
-		;
+		;//TODO
 	    case CGI_TOK:
-		;
+		;//TODO
 	    case UPLOAD_TOK:
-		;
+		;//TODO
 	    case CLIENT_HEADER_TIMEOUT_TOK:
-		;
+		;//TODO
 	    case SERVER_SENDBACK_TIMEOUT_TOK:
-		;
+		;//TODO
 	}		
 		wordIt++;
     }
-
     return true;
-
 }
 
 // the Config parser function must call the Serverconfig parser function which will call its parser function
 class Config
 {
 	public:
-		//std::string errorLine;
         Error errorConfig;
 		std::string rootLine;
 		std::string serverBeginLine;
@@ -281,19 +304,19 @@ class Config
 		std::string listenLine;
 		std::string locationLine;
 
-		Config():errorLine(""), rootLine(""), serverBeginLine(""), serverEndLine("") {  }
+		Config():rootLine(""), serverBeginLine(""), serverEndLine("") {  }
 		static Expected<Config> parseConfig(const std::string& filePath)
 		{
 
-            std::vector<std::string> configLines = getLinesFromFile(filePath)
+            std::vector<std::string> confLines = getLinesFromFile(filePath);
             // process the vector line by line and identify the token
             std::vector<std::string>::iterator confLineIt = confLines.begin();
-            while (confLineIt != confLine.end())
+            while (confLineIt != confLines.end())
             {
-                identifyToken(*confLineIt);
+				enum ConfigToken tok = ERROR_TOK;
+                identifyToken(*confLineIt, tok);
                 confLineIt ++;
             }
-			
 			Config cfg;
 			return Expected<Config>::success(cfg);
 		}
@@ -354,6 +377,7 @@ int main(int argc, char* argv[])
 {
 
 	if (argc != 2) { std::cout << "need valid file as an argument\n"; return 1; }
+	Expected<Config> eCfg = Config::parser(argv[1]);
     Expected<ServerConfig> res = ServerConfig::parser(argv[1]);
 
     if (!res.hasValue())
@@ -361,9 +385,10 @@ int main(int argc, char* argv[])
 	    std::cerr << "Error parsing conf file:" << res.message() << std::endl;
     }
 
-    ServerConfig cfg = res.value();
-    std::cout << "Port:" << cfg.port() << std::endl;
-    std::cout << "Location:" << cfg.location() << std::endl;
+	Config cfg;
+    ServerConfig sCfg = res.value();
+    std::cout << "Port:" << sCfg.port() << std::endl;
+    std::cout << "Location:" << sCfg.location() << std::endl;
 
     return 0;
 }
