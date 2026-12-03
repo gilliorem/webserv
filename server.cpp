@@ -1,4 +1,5 @@
 #include <sys/stat.h>   // stat, S_ISDIR
+#include <dirent.h>     // opendir, readdir, closedir
 #include <sys/types.h>
 #include <sys/uio.h>
 #include <fstream>      // std::ifstream
@@ -287,6 +288,56 @@ bool isDirectory(const std::string& path)
     return S_ISDIR(fileInfo.st_mode);
 }
 
+bool generateDirectoryList(const std::string& path, std::string& content)
+{
+    std::cout << "Open a directory: " << path << std::endl;
+
+    // Open a directory
+    DIR* dir = opendir(path.c_str());
+
+    if (dir == NULL)
+    {
+        std::cout << "opendir failed\n";
+        return false;
+    }
+
+    std::cout << "opendir succeeded\n";
+
+    std::stringstream html;
+
+    html << "<html>";
+    html << "<body>";
+    html << "<h1>Directory List</h1>";
+    html << "<ul>";
+
+    struct dirent* entry;
+
+    // Read the directory entry
+    entry = readdir(dir);
+
+    while (entry != NULL)
+    {
+        // entry name
+        std::string name = entry->d_name;
+
+        if (name != "." && name != "..")
+            html << "<li><a href=\"" << name << "\">" << name << "</a></li>";
+
+        entry = readdir(dir);
+    }
+
+    html << "</ul>";
+    html << "</body>";
+    html << "</html>";
+
+    // Close the directory
+    closedir(dir);
+
+    content = html.str();
+
+    return true;
+}
+
 // Can use binary mode for all file types: .txt, .html, .css, .png, .jpg, .pdf
 bool readFile(const std::string& path, std::string& content)
 {
@@ -379,16 +430,28 @@ void Server::run()
         if (!request.parse(buffer, clientFd))
             continue;
 
-        std::string content;
         std::string filePath = this->root + request.path;
+
+        std::cout << "File path: " << filePath << std::endl;
 
         if (isDirectory(filePath))
         {
+            std::string list;
+
+            if (generateDirectoryList(filePath, list))
+                std::cout << list << std::endl;
+            else
+                std::cout << "Directory list failed\n";
+
             if (filePath[filePath.size() - 1] != '/')
                 filePath += "/";
 
             filePath += "index.html"; 
         }
+        else
+            std::cout << "Not a directory\n";
+
+        std::string content;
 
         if (!readFile(filePath, content))
         {
