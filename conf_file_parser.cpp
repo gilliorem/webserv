@@ -1,11 +1,11 @@
-#include <sstream>
-#include <iostream>
-#include <fstream>
-#include <cstdio>
+#include <sstream>  // std::istringstream
+#include <iostream> // std::cout, std::cerr
+#include <fstream>  // std::ifstream
 #include <vector>
 #include <string>
-#include "utils.hpp"
-#include <map>
+//#include <cstdio>
+//#include <map>
+//#include "utils.hpp"
 
 /* the config class is responsible for parsing the config file:
  * it will make sure the file exist with all the required information 
@@ -16,25 +16,26 @@
  */
 
 // In C++98, >> can be interpreted as the right-shift operator
+/*
 std::vector<std::map<std::string, std::string> > parseConfigLine(const std::string &filePath)
 {
 	std::vector<std::map<std::string, std::string> > linesKeyValue;
-
 	std::string line;
 	std::ifstream file(filePath.c_str());
 	std::map<std::string, std::string> keyValue;
-	while (std::getline(file, line, '\n'))
+
+    while (std::getline(file, line, '\n'))
 	{
 		if (line.length() > 1)
 		{
 			std::vector<std::string> lineContent = split(line, " ");
 			if (lineContent.size() > 1)
-			{
 				keyValue[lineContent[0]] = lineContent[1];
-			}
 		}
 	}
+
 	linesKeyValue.push_back(keyValue);
+
 	return linesKeyValue;
 }
 
@@ -60,6 +61,7 @@ class Expected
 		
 
 };
+*/
 
 struct ServerConfig
 {
@@ -75,96 +77,95 @@ struct ServerConfig
 class Config
 {
 	public:
-	std::vector<std::string> lines;
-	std::vector<std::string> firstLine;
-	std::string secondLine;
-	std::vector<std::pair<std::string, std::string> > keyValuePair;
+        std::vector<ServerConfig> servers;
 
-    std::vector<ServerConfig> servers;
-	
-	std::string listenValue;
-	std::string addr;
-	int port;
-	std::string root;
-	std::string location;
+        /*
+        std::vector<std::string> lines;
+        std::vector<std::string> firstLine;
+        std::string secondLine;
+        std::vector<std::pair<std::string, std::string> > keyValuePair;
+        std::string listenValue;
+        std::string addr;
+        int port;
+        std::string root;
+        std::string location;
 
-	void getLines(const std::string& filePath)
-	{
-		std::ifstream file(filePath.c_str());	
-		std::string line;
+        void getLines(const std::string& filePath)
+        {
+            std::ifstream file(filePath.c_str());	
+            std::string line;
 
-		while (std::getline(file, line))
-			lines.push_back(line);
-	}
+            while (std::getline(file, line))
+                lines.push_back(line);
+        }
 
-	bool parseFirstLine()
-	{
-		std::cout << "First line: " << lines[0] << std::endl;
-		/* split by spaces */
-		std::istringstream iss(lines[0]);
-		std::string word;
-		int wordCount = 0;
-		while (iss >> word)
-		{
-			std::cout << "word: " << word << std::endl;
-			wordCount ++;
-			firstLine.push_back(word);
-		}
-		if (wordCount != 2)
-		{
-			std::cout << "Error parsing first line: incorrect number of words.\n";
-			std::cout << "Word count: " << wordCount << std::endl;
-			return false;
-		}
-		std::cout << "trimed first line: ";
-		for (size_t i = 0; i < firstLine.size(); i++)
-			std::cout << firstLine[i];
-		std::cout << std::endl;
-		if (firstLine[0] != "error_404")
-		{
-			std::cout << "Error parsing first line: incorrect error key\n";
-			return false;
-		}
-		this->keyValuePair.push_back(std::make_pair(firstLine[0], firstLine[1]));
-		std::cout << "first line pair:" << std::endl << "key: " << firstLine[0] << std::endl << "value: " << firstLine[1] << std::endl;
-		// check error page file		
-		return true;
-	}
-	bool parseMainContext()
-	{
-		if (parseFirstLine() == false)
-			return false;
-		return true;
-	}
-	bool parseSecondLine()
-	{
-		std::cout << "second line: " << this->lines[1];
-		this->secondLine = this->lines[1];
+        bool parseFirstLine()
+        {
+            std::cout << "First line: " << lines[0] << std::endl;
+            // split by spaces 
+            std::istringstream iss(lines[0]);
+            std::string word;
+            int wordCount = 0;
+            while (iss >> word)
+            {
+                std::cout << "word: " << word << std::endl;
+                wordCount ++;
+                firstLine.push_back(word);
+            }
+            if (wordCount != 2)
+            {
+                std::cout << "Error parsing first line: incorrect number of words.\n";
+                std::cout << "Word count: " << wordCount << std::endl;
+                return false;
+            }
+            std::cout << "trimed first line: ";
+            for (size_t i = 0; i < firstLine.size(); i++)
+                std::cout << firstLine[i];
+            std::cout << std::endl;
+            if (firstLine[0] != "error_404")
+            {
+                std::cout << "Error parsing first line: incorrect error key\n";
+                return false;
+            }
+            this->keyValuePair.push_back(std::make_pair(firstLine[0], firstLine[1]));
+            std::cout << "first line pair:" << std::endl << "key: " << firstLine[0] << std::endl << "value: " << firstLine[1] << std::endl;
+            // check error page file		
+            return true;
+        }
+        bool parseMainContext()
+        {
+            if (parseFirstLine() == false)
+                return false;
+            return true;
+        }
+        bool parseSecondLine()
+        {
+            std::cout << "second line: " << this->lines[1];
+            this->secondLine = this->lines[1];
 
-		return true;
-	}
-	Config() {}
-	
-    /*
-    Expected<Config> parser()
-	{	
-	}
+            return true;
+        }
+        Config() {}
 
-	Config(const std::string &filePath)
-	{
-		this->keyValuePair; 
-		this->fileContent = parseConfigLine(filePath);	
-		this->listenValue = getValue(this->fileContent, "listen");
-		this->root = getValue(this->fileContent, "root");
-		this->location = getValue(this->fileContent, "location");
-		std::size_t findPort = this->listenValue.find(":");
-		if (findPort != std::string::npos)
-		{
-			this->addr = this->listenValue.substr(0, findPort);
-			this->port = std::atoi(this->listenValue.substr(findPort+1).c_str());
-		}
-	}
-	*/
+        Expected<Config> parser()
+        {	
+        }
+
+        Config(const std::string &filePath)
+        {
+            this->keyValuePair; 
+            this->fileContent = parseConfigLine(filePath);	
+            this->listenValue = getValue(this->fileContent, "listen");
+            this->root = getValue(this->fileContent, "root");
+            this->location = getValue(this->fileContent, "location");
+            std::size_t findPort = this->listenValue.find(":");
+            if (findPort != std::string::npos)
+            {
+                this->addr = this->listenValue.substr(0, findPort);
+                this->port = std::atoi(this->listenValue.substr(findPort+1).c_str());
+            }
+        }
+        */
 };
 
 bool checkServerBlocks(const std::vector<std::string>& fileContent)
@@ -243,9 +244,17 @@ bool parseListen(const std::string& value, ServerConfig& server)
     return true;
 }
 
+bool isConfigKey(const std::string& value)
+{
+    if (value == "--//SERVER_BEGIN//--" || value == "listen" || value == "root"
+            || value == "location" || value == "--//SERVER_END//--")
+        return true;
+    return false;
+}
+
 bool parseRoot(const std::string& value, ServerConfig& server)
 {
-    if (value.empty())
+    if (value.empty() || isConfigKey(value))
         return false;
 
     server.root = value;
@@ -303,34 +312,35 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
 
 bool parser(const std::string& filePath, Config& conf)
 {
-	//Expected <std::string>expectedConfig(config);
-	//bool error = false;
+    /*
+	Expected <std::string>expectedConfig(config);
+	bool error = false;
 
-	/* PARTS */
+	// PARTS
 	std::string serverBeg = "--//SERVER_BEGIN//--";
 	std::string serverEnd = "--//SERVER_END//--";
 
-	//int parts = 2;
+	int parts = 2;
 	std::vector<std::string>partWords;
 	partWords.push_back(serverBeg);
 	partWords.push_back(serverEnd);
 
-	/* GENERAL VARS */
-	//int mainVars = 3;
+	// GENERAL VARS
+	int mainVars = 3;
 	std::string error_page = "error_404";
 
 	std::string macPath = "/Users/regilliot/code/forty_two/webserv/www/";
 	std::string linuxPath = "/home/regillio/Desktop/webserv/www/";
 	std::string errorPagePath = linuxPath + "errorPage/";
 
-	/* SERVER VARS */
-	//int serverVars = 2;
+	// SERVER VARS
+	int serverVars = 2;
 
-	/* KEYS */
+	// KEYS
 	std::string location = "location";
 	std::string localhost = "localhost";
 
-	/* VALUES */
+	// VALUES
 	std::string port;
 	std::string locationPath = "";
 
@@ -339,9 +349,10 @@ bool parser(const std::string& filePath, Config& conf)
 	#endif
 
 	errorPagePath = linuxPath + "errorPage/";
-	std::vector<std::string> fileContent;
-	std::string fileWord;
+	*/
 
+    std::vector<std::string> fileContent;
+	std::string fileWord;
 	std::ifstream file(filePath.c_str());
 
     if (!file.is_open())
@@ -350,7 +361,7 @@ bool parser(const std::string& filePath, Config& conf)
         return false;
     }
 
-	/* reading the file word by word (`>>` split on spaces) */
+	/* Read all tokens, reading the file word by word (`>>` split on spaces) */
 	while (file >> fileWord)
 		fileContent.push_back(fileWord);
 
@@ -364,6 +375,7 @@ bool parser(const std::string& filePath, Config& conf)
 	//return Expected<T>(config);
 }
 
+/*
 void printParsedFile(std::vector<std::map<std::string, std::string> > &linesKeyValue)
 {
 	for (std::vector<std::map<std::string, std::string> >::iterator it = linesKeyValue.begin(); it != linesKeyValue.end(); it++)
@@ -388,6 +400,7 @@ std::string getValue(std::vector<std::map<std::string, std::string> > &linesKeyV
 	//return defaultValue(key);
 	return "default";
 }
+*/
 
 int main(int argc, char** argv)
 {
