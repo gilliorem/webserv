@@ -3,6 +3,7 @@
 #include <fstream>  // std::ifstream
 #include <vector>
 #include <string>
+#include "Config.hpp"
 //#include <cstdio>
 //#include <map>
 //#include "utils.hpp"
@@ -62,111 +63,6 @@ class Expected
 
 };
 */
-
-struct ServerConfig
-{
-    std::string addr;
-    int port;
-    std::string root;
-
-    ServerConfig(): addr("localhost"), port(8080), root(".")
-    {
-    }
-};
-
-class Config
-{
-	public:
-        std::vector<ServerConfig> servers;
-
-        /*
-        std::vector<std::string> lines;
-        std::vector<std::string> firstLine;
-        std::string secondLine;
-        std::vector<std::pair<std::string, std::string> > keyValuePair;
-        std::string listenValue;
-        std::string addr;
-        int port;
-        std::string root;
-        std::string location;
-
-        void getLines(const std::string& filePath)
-        {
-            std::ifstream file(filePath.c_str());	
-            std::string line;
-
-            while (std::getline(file, line))
-                lines.push_back(line);
-        }
-
-        bool parseFirstLine()
-        {
-            std::cout << "First line: " << lines[0] << std::endl;
-            // split by spaces 
-            std::istringstream iss(lines[0]);
-            std::string word;
-            int wordCount = 0;
-            while (iss >> word)
-            {
-                std::cout << "word: " << word << std::endl;
-                wordCount ++;
-                firstLine.push_back(word);
-            }
-            if (wordCount != 2)
-            {
-                std::cout << "Error parsing first line: incorrect number of words.\n";
-                std::cout << "Word count: " << wordCount << std::endl;
-                return false;
-            }
-            std::cout << "trimed first line: ";
-            for (size_t i = 0; i < firstLine.size(); i++)
-                std::cout << firstLine[i];
-            std::cout << std::endl;
-            if (firstLine[0] != "error_404")
-            {
-                std::cout << "Error parsing first line: incorrect error key\n";
-                return false;
-            }
-            this->keyValuePair.push_back(std::make_pair(firstLine[0], firstLine[1]));
-            std::cout << "first line pair:" << std::endl << "key: " << firstLine[0] << std::endl << "value: " << firstLine[1] << std::endl;
-            // check error page file		
-            return true;
-        }
-        bool parseMainContext()
-        {
-            if (parseFirstLine() == false)
-                return false;
-            return true;
-        }
-        bool parseSecondLine()
-        {
-            std::cout << "second line: " << this->lines[1];
-            this->secondLine = this->lines[1];
-
-            return true;
-        }
-        Config() {}
-
-        Expected<Config> parser()
-        {	
-        }
-
-        Config(const std::string &filePath)
-        {
-            this->keyValuePair; 
-            this->fileContent = parseConfigLine(filePath);	
-            this->listenValue = getValue(this->fileContent, "listen");
-            this->root = getValue(this->fileContent, "root");
-            this->location = getValue(this->fileContent, "location");
-            std::size_t findPort = this->listenValue.find(":");
-            if (findPort != std::string::npos)
-            {
-                this->addr = this->listenValue.substr(0, findPort);
-                this->port = std::atoi(this->listenValue.substr(findPort+1).c_str());
-            }
-        }
-        */
-};
 
 bool checkServerBlocks(const std::vector<std::string>& fileContent)
 {
@@ -402,6 +298,7 @@ std::string getValue(std::vector<std::map<std::string, std::string> > &linesKeyV
 }
 */
 
+/*
 int main(int argc, char** argv)
 {
     if (argc != 2)
@@ -428,3 +325,4 @@ int main(int argc, char** argv)
 
     return 0;
 }
+*/

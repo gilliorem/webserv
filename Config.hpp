@@ -1,11 +1,10 @@
-// Config.hpp
 #ifndef CONFIG_HPP
 #define CONFIG_HPP
 
 #include <string>
 #include <vector>
-#include "Expected.hpp"
 
+/*
 enum ConfigError
 {
     ERR_EMPTY_CONFIG,
@@ -15,17 +14,25 @@ enum ConfigError
     ERR_INVALID_PORT,
     ERR_MISSING_SEMICOLON
 };
+*/
 
 struct ServerConfig
 {
-    int         port;
-    std::string server_name;
+    std::string addr;
+    int port;
     std::string root;
 
     // Default values if omitted in config
-    ServerConfig() : port(8080), server_name("localhost"), root("./www") {}
+    ServerConfig(): addr("localhost"), port(8080), root(".") 
+    {
+    }
 };
 
-Expected<ServerConfig, ConfigError> parse_config_file(const std::string& raw);
+struct Config
+{
+    std::vector<ServerConfig> servers;
+};
+
+bool parser(const std::string& filePath, Config& conf);
 
 #endif

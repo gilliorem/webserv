@@ -13,6 +13,7 @@
 #include <map>
 #include <cstdlib>	    // std::atoi
 #include "utils.hpp"    // split
+#include "Config.hpp"
 
 // Generate HTTP responses
 class Response
@@ -478,28 +479,30 @@ int main(int argc, char* argv[])
 {
 	if (argc != 2)
 	{
-		std::cerr << "Usage: ./webserv <port>\n";
+		std::cerr << "Usage: ./webserv <config_file>\n";
 		return 1;
 	}
 
-	/* get from config file */
-	//Config conf("webserv.conf");
-	int port = std::atoi(argv[1]);
+	Config conf;
 
-	if (port <= 0 || port > 65535)
-	{
-		std::cerr << "Invalid port\n";
-		return 1;
-	}
+    if (!parser(argv[1], conf))
+        return 1;
+
+    if (conf.servers.size() != 1)
+    {
+        std::cerr << "Currently only one server is supported\n";
+        return 1;
+    }
 
 	//std::string macRoot = "/Users/regilliot/code/forty-two/webserv";
 	//std::string root = "/home/regillio/Desktop/webserv";
     //std::string macRoot = "/Users/chenyuchi/CommonCore/webserv";
-	//std::string fortyTwoRoot = "/home/yucchen/CommonCore/webserv";
     //std::string root = "/home/yucchen/CommonCore/webserv";
-    std::string root = ".";
+    //std::string root = ".";
 
-    Server server(port, root);
+    const ServerConfig& serverConf = conf.servers[0];
+
+    Server server(serverConf.port, serverConf.root);
 
     if (!server.setup())
         return 1;

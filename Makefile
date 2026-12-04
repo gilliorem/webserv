@@ -6,9 +6,12 @@ CXXFLAGS = -Wall -Wextra -Werror -std=c++98
 NAME = webserv
 
 # Mandatory Sources
-SOURCES = server.cpp utils.cpp
+SOURCES = server.cpp \
+		  utils.cpp  \
+		  conf_file_parser.cpp
 OBJECTS = $(SOURCES:.cpp=.o)
-HEADERS = utils.hpp
+HEADERS = utils.hpp  \
+		  Config.hpp
 
 # Rules
 # Compile
