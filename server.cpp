@@ -115,6 +115,9 @@ bool checkPath(const std::string& path)
     if (path[0] != '/')
         return false;
 
+    if (path.find("..") != std::string::npos)
+        return false;
+
 	return true;
 }
 
