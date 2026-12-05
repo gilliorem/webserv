@@ -41,6 +41,8 @@ std::string Response::getStatusText() const
         return "OK";
     if (this->statusCode == 400)
         return "Bad Request";
+    if (this->statusCode == 403)
+        return "Forbidden";
     if (this->statusCode == 404)
         return "Not Found";
     if (this->statusCode == 500)
@@ -435,27 +437,45 @@ void Server::run()
             continue;
 
         std::string filePath = this->root + request.path;
+        std::string content;
 
         std::cout << "File path: " << filePath << std::endl;
 
         if (isDirectory(filePath))
         {
-            std::string list;
+            std::string indexPath = filePath;
 
-            if (generateDirectoryList(filePath, list))
-                std::cout << list << std::endl;
+            if (indexPath[indexPath.size() - 1] != '/')
+                indexPath += "/";
+
+            indexPath += "index.html"; 
+
+            if (readFile(indexPath, content))
+                filePath = indexPath;
             else
-                std::cout << "Directory list failed\n";
+            {
+                std::string list;
 
-            if (filePath[filePath.size() - 1] != '/')
-                filePath += "/";
+                if (generateDirectoryList(filePath, list))
+                {
+                    Response response(200, list);
+                    response.headers["Content-Type"] = "text/html";
 
-            filePath += "index.html"; 
+                    std::string message = response.generate();
+                    write(clientFd, message.c_str(), message.size());
+                    close(clientFd);
+                    continue;
+                }
+
+                Response response(403, "Forbidden");
+                response.headers["Content-Type"] = "text/plain";
+
+                std::string message = response.generate();
+                write(clientFd, message.c_str(), message.size());
+                close(clientFd);
+                continue;
+            }
         }
-        else
-            std::cout << "Not a directory\n";
-
-        std::string content;
 
         if (!readFile(filePath, content))
         {
