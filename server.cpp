@@ -227,8 +227,9 @@ class Server
         int serverFd;
         int port;
         std::string root;
+        bool autoindex;
 
-        Server(int port, const std::string& root);
+        Server(int port, const std::string& root, bool autoindex);
         ~Server();
         
         bool setup();
@@ -240,7 +241,7 @@ class Server
         Server& operator=(const Server&);
 };
 
-Server::Server(int port, const std::string& root): serverFd(-1), port(port), root(root)
+Server::Server(int port, const std::string& root, bool autoindex): serverFd(-1), port(port), root(root), autoindex(autoindex)
 {
 }
 
@@ -456,7 +457,7 @@ void Server::run()
             {
                 std::string list;
 
-                if (generateDirectoryList(filePath, list))
+                if (this->autoindex && generateDirectoryList(filePath, list))
                 {
                     Response response(200, list);
                     response.headers["Content-Type"] = "text/html";
@@ -525,7 +526,7 @@ int main(int argc, char* argv[])
 
     const ServerConfig& serverConf = conf.servers[0];
 
-    Server server(serverConf.port, serverConf.root);
+    Server server(serverConf.port, serverConf.root, serverConf.autoindex);
 
     if (!server.setup())
         return 1;

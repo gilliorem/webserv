@@ -143,7 +143,7 @@ bool parseListen(const std::string& value, ServerConfig& server)
 bool isConfigKey(const std::string& value)
 {
     if (value == "--//SERVER_BEGIN//--" || value == "listen" || value == "root"
-            || value == "location" || value == "--//SERVER_END//--")
+            || value == "location"  || value == "autoindex" || value == "--//SERVER_END//--")
         return true;
     return false;
 }
@@ -154,6 +154,18 @@ bool parseRoot(const std::string& value, ServerConfig& server)
         return false;
 
     server.root = value;
+
+    return true;
+}
+
+bool parseAutoindex(const std::string& value, ServerConfig& server)
+{
+    if (value == "on")
+        server.autoindex = true;
+    else if (value == "off")
+        server.autoindex = false;
+    else
+        return false;
 
     return true;
 }
@@ -195,6 +207,20 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
             }
 
             i++;
+        }
+        else if (inServer && fileContent[i] == "autoindex")
+        {
+            if (i + 1 >= fileContent.size())
+                return false;
+            
+            if (!parseAutoindex(fileContent[i + 1], server))
+            {
+                std::cerr << "Error: Invalid autoindex value\n";
+                return false;
+            }
+
+            i++;
+
         }
         else if (fileContent[i] == "--//SERVER_END//--")
         {
