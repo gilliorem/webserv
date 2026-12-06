@@ -357,7 +357,8 @@ bool readFile(const std::string& path, std::string& content)
     // Read the file buffer directly into a stringstream
     std::stringstream buffer;
     buffer << file.rdbuf();
-    if (!buffer)
+    
+    if (file.bad())
         return false;
 
     // Store the stream content into a single string variable
