@@ -228,8 +228,9 @@ class Server
         int port;
         std::string root;
         bool autoindex;
+        std::string index;
 
-        Server(int port, const std::string& root, bool autoindex);
+        Server(int port, const std::string& root, bool autoindex, const std::string& index);
         ~Server();
         
         bool setup();
@@ -241,7 +242,7 @@ class Server
         Server& operator=(const Server&);
 };
 
-Server::Server(int port, const std::string& root, bool autoindex): serverFd(-1), port(port), root(root), autoindex(autoindex)
+Server::Server(int port, const std::string& root, bool autoindex, const std::string& index): serverFd(-1), port(port), root(root), autoindex(autoindex), index(index)
 {
 }
 
@@ -449,7 +450,7 @@ void Server::run()
             if (indexPath[indexPath.size() - 1] != '/')
                 indexPath += "/";
 
-            indexPath += "index.html"; 
+            indexPath += this->index;
 
             if (readFile(indexPath, content))
                 filePath = indexPath;
@@ -526,7 +527,7 @@ int main(int argc, char* argv[])
 
     const ServerConfig& serverConf = conf.servers[0];
 
-    Server server(serverConf.port, serverConf.root, serverConf.autoindex);
+    Server server(serverConf.port, serverConf.root, serverConf.autoindex, serverConf.index);
 
     if (!server.setup())
         return 1;

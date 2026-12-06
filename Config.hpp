@@ -22,9 +22,10 @@ struct ServerConfig
     int port;
     std::string root;
     bool autoindex;
+    std::string index;
 
     // Default values if omitted in config
-    ServerConfig(): addr("localhost"), port(8080), root("."), autoindex(false)
+    ServerConfig(): addr("localhost"), port(8080), root("."), autoindex(false), index("index.html")
     {
     }
 };
