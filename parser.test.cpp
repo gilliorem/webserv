@@ -1,4 +1,5 @@
 #include "utils.hpp"
+#include <utility>
 #include <map>
 #include <cctype>
 #include <string>
@@ -36,16 +37,14 @@ std::vector<std::string>getLinesFromFile(const std::string& filePath)
     return lines;
 }
 
-std::vector<std::string> splitSocketAddr(const std::string &socketAddr)
+std::pair<std::string, int> splitSocketAddr(const std::string &socket)
 {
-    size_t findColon = socketAddr.find(":");
-    std::vector<std::string> socketPair;
-    std::string addr = socketAddr.substr(0, findColon);
-    std::string port = socketAddr.substr(findColon + 1);
-    std::cout << "addr: " << addr << std::endl;
-    std::cout << "port: " << port << std::endl;
-    socketPair.push_back(addr);
-    socketPair.push_back(port);
+    size_t findColon = socket.find(":");
+    std::pair<std::string, int> socketPair;
+    std::string addr = socket.substr(0, findColon);
+    std::string port = socket.substr(findColon + 1);
+    socketPair.first = addr;
+    socketPair.second = stoi98_stream(socketPair.first);
 
     return socketPair;
 }
@@ -107,46 +106,6 @@ bool isDigitOnly(const std::string& str)
     return true;
 }
 
-class Listen 
-{
-    public:
-        std::vector<std::string> pair;
-        std::string key;
-        std::string value;
-
-        std::string addr;
-        std::string portStr;
-
-        Listen():pair(0), key(""), value(""), addr("localhost"), portStr("80") { }
-        static Expected<Listen> parser(const std::string &listenLine)
-        {
-            std::string listenKey = "";
-            std::string listenValue = "";
-            std::vector<std::string> listenPair = getWords(listenLine);
-            std::string socketAddr = "";
-            std::string socketPort = "";
-            if (listenPair.size() != 2)
-            {
-                return Expected<Listen>::fail("The listen pair has not exactly 2 elements");
-            }
-            else 
-            {
-                listenKey = listenPair[0];
-                listenValue = listenPair[1];
-                
-                std::vector<std::string> socketPair = splitSocketAddr(listenValue);
-                socketAddr = socketPair[0];
-                socketPort = socketPair[1]; 
-            }
-            Listen lst;
-            lst.pair = listenPair;
-            lst.key = listenKey;
-            lst.value = listenValue;
-            lst.addr = socketAddr;
-            lst.portStr = socketPort;
-            return Expected<Listen>::success(lst);
-        }
-};
 
 bool isErrorCodeInRange(std::string errorNum)
 {
@@ -181,10 +140,11 @@ class Error
 {
     private:
     std::string _key;
-    std::string _value;
+    std::string _htmlPage;
 	int _n;
+	std::map<int, std::string> _errorMap;
     public:
-    Error():_key("error 404"), _value("./www/error_page") {}
+    Error():_key("error 404"), _htmlPage("./www/error_page") {}
     static Expected<Error>parser(const std::string &errorLine)
     {
         Error errorCfg;
@@ -196,13 +156,41 @@ class Error
 		if (isErrorCodeInRange(errorWords[1]) == false)
 			return Expected<Error>::fail("Error code is out of range");
 		errorCfg._key = errorWords[0] + errorWords[1];
-		// if there is a duplicate, it just gets overwritten
-		// map the error number with the .html page
 		errorCfg._n = stoi98_stream(errorWords[1]);
-		mapErrorNumber(errorCfg._n, errorWords[2]);
+		errorCfg._errorMap = mapErrorNumber(errorCfg._n, errorWords[2]);
 	return Expected<Error>::success(errorCfg);
 		
     }
+};
+
+class Listen 
+{
+
+	private:
+        std::vector<std::string> _pair;
+        std::string _literal;
+		std::pair<std::string> _socketPair;
+        std::string _socket;
+        std::string _addr;
+		int _port;
+    public:
+        Listen():_pair(0), _literal(""), _socketPair(0), _socket(""), _addr("localhost"), _port(80) { }
+        static Expected<Listen> parser(const std::string &listenLine)
+        {
+			Listen lst;
+            lst._pair = getWords(listenLine);
+            if (lst._pair.size() != 2)
+                return Expected<Listen>::fail("The listen _pair has not exactly 2 elements");
+			lst._literal = lst._pair[0];
+			lst._socket = lst._pair[1];
+			lst._socketPair = splitSocketAddr(lst._socket);
+			lst._addr = lst._socketPair[0];
+			lst._port= lst._socketPair[1]; 
+            lst._pair = lst._pair;
+            lst._addr = lst._socketPair.first();
+            lst._port= lst._socketPair.second();
+            return Expected<Listen>::success(lst);
+        }
 };
 
 class Root
