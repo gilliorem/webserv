@@ -230,7 +230,9 @@ class Server
         bool autoindex;
         std::string index;
 
-        Server(int port, const std::string& root, bool autoindex, const std::string& index);
+        std::vector<LocationConfig> locations;
+
+        Server(const ServerConfig& config); 
         ~Server();
         
         bool setup();
@@ -242,7 +244,7 @@ class Server
         Server& operator=(const Server&);
 };
 
-Server::Server(int port, const std::string& root, bool autoindex, const std::string& index): serverFd(-1), port(port), root(root), autoindex(autoindex), index(index)
+Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), root(config.root), autoindex(config.autoindex), index(config.index), locations(config.locations)
 {
 }
 
@@ -528,7 +530,7 @@ int main(int argc, char* argv[])
 
     const ServerConfig& serverConf = conf.servers[0];
 
-    Server server(serverConf.port, serverConf.root, serverConf.autoindex, serverConf.index);
+    Server server(serverConf);
 
     if (!server.setup())
         return 1;

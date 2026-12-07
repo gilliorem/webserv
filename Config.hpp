@@ -16,6 +16,18 @@ enum ConfigError
 };
 */
 
+struct LocationConfig
+{
+    std::string path;
+    std::string root;
+    bool autoindex;
+    std::string index;
+
+    LocationConfig(): path("/"), root("."), autoindex(false), index("index.html")
+    {
+    }
+};
+
 struct ServerConfig
 {
     std::string addr;
@@ -23,6 +35,9 @@ struct ServerConfig
     std::string root;
     bool autoindex;
     std::string index;
+
+    // One server can contain multiple locations
+    std::vector<LocationConfig> locations;
 
     // Default values if omitted in config
     ServerConfig(): addr("localhost"), port(8080), root("."), autoindex(false), index("index.html")

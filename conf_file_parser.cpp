@@ -154,17 +154,23 @@ bool parseRoot(const std::string& value, ServerConfig& server)
     if (value.empty() || isConfigKey(value))
         return false;
 
-    server.root = value;
+    if (server.locations.empty())
+        return false;
+
+    server.locations.back().root = value;
 
     return true;
 }
 
 bool parseAutoindex(const std::string& value, ServerConfig& server)
 {
+    if (server.locations.empty())
+        return false;
+
     if (value == "on")
-        server.autoindex = true;
+        server.locations.back().autoindex = true;
     else if (value == "off")
-        server.autoindex = false;
+        server.locations.back().autoindex = false;
     else
         return false;
 
@@ -176,7 +182,23 @@ bool parseIndex(const std::string& value, ServerConfig& server)
     if (value.empty() || isConfigKey(value))
         return false;
 
-    server.index = value;
+    if (server.locations.empty())
+        return false;
+
+    server.locations.back().index = value;
+
+    return true;
+}
+
+bool parseLocation(const std::string& value, ServerConfig& server)
+{
+    if (value.empty() || value[0] != '/')
+        return false;
+
+    LocationConfig location;
+
+    location.path = value;
+    server.locations.push_back(location);
 
     return true;
 }
@@ -201,6 +223,19 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
             if (!parseListen(fileContent[i + 1], server))
             {
                 std::cerr << "Error: Invalid listen value\n";
+                return false;
+            }
+
+            i++;
+        }
+        else if (inServer && fileContent[i] == "location")
+        {
+            if (i + 1 >= fileContent.size())
+                return false;
+
+            if (!parseLocation(fileContent[i + 1], server))
+            {
+                std::cerr << "Error: Invalid location value\n";
                 return false;
             }
 
