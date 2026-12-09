@@ -238,6 +238,8 @@ class Server
         bool setup();
         void run();
 
+        const LocationConfig* findLocation(const std::string& path) const;
+
     // Prevent copying an object that owns a socket
     private:
         Server(const Server&);
@@ -501,6 +503,24 @@ void Server::run()
 
 		close(clientFd);
     }
+}
+
+const LocationConfig* Server::findLocation(const std::string& path) const
+{
+    const LocationConfig* best = NULL;
+
+    for (size_t i = 0; i < this->locations.size(); i++)
+    {
+        const LocationConfig& location = this->locations[i];
+
+        if (location.path == "/" || path == location.path || path.find(location.path + "/") == 0)
+        {
+            if (best == NULL || location.path.size() > best->path.size())
+                best = &location;
+        }
+    }
+
+    return best;
 }
 
 int main(int argc, char* argv[])
