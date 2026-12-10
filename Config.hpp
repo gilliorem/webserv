@@ -22,9 +22,11 @@ struct LocationConfig
     std::string root;
     bool autoindex;
     std::string index;
+    std::vector<std::string> methods;
 
     LocationConfig(): path("/"), root("."), autoindex(false), index("index.html")
     {
+        methods.push_back("GET");
     }
 };
 

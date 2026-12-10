@@ -143,9 +143,10 @@ bool parseListen(const std::string& value, ServerConfig& server)
 bool isConfigKey(const std::string& value)
 {
     if (value == "--//SERVER_BEGIN//--" || value == "listen" || value == "root"
-            || value == "location"  || value == "autoindex" || value == "index"
-            || value == "--//SERVER_END//--")
+            || value == "location" || value == "autoindex" || value == "index"
+            || value == "methods" || value == "--//SERVER_END//--")
         return true;
+
     return false;
 }
 
@@ -186,6 +187,38 @@ bool parseIndex(const std::string& value, ServerConfig& server)
         return false;
 
     server.locations.back().index = value;
+
+    return true;
+}
+
+bool isValidMethod(const std::string& value)
+{
+    if (value == "GET" || value == "POST" || value == "DELETE")
+        return true;
+
+    return false;
+}
+
+bool parseMethods(const std::vector<std::string>& fileContent, size_t& i, ServerConfig& server)
+{
+    if (server.locations.empty())
+        return false;
+
+    std::vector<std::string> methods;
+
+    while (i + 1 < fileContent.size() && !isConfigKey(fileContent[i + 1]))
+    {
+        if (!isValidMethod(fileContent[i + 1]))
+            return false;
+
+        methods.push_back(fileContent[i + 1]);
+        i++;
+    }
+
+    if (methods.empty())
+        return false;
+
+    server.locations.back().methods = methods;
 
     return true;
 }
@@ -279,6 +312,14 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
             }
 
             i++;
+        }
+        else if (inServer && fileContent[i] == "methods")
+        {
+            if (!parseMethods(fileContent, i, server))
+            {
+                std::cerr << "Error: Invalid methods value\n";
+                return false;
+            }
         }
         else if (fileContent[i] == "--//SERVER_END//--")
         {

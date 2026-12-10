@@ -45,6 +45,8 @@ std::string Response::getStatusText() const
         return "Forbidden";
     if (this->statusCode == 404)
         return "Not Found";
+    if (this->statusCode == 405)
+        return "Method Not Allowed";
     if (this->statusCode == 500)
         return "Internal Server Error";
     if (this->statusCode == 501)
@@ -236,6 +238,7 @@ class Server
 
         const LocationConfig* findLocation(const std::string& path) const;
         std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
+        bool isAllowedMethod(const std::string& method, const LocationConfig& location) const;
 
     // Prevent copying an object that owns a socket
     private:
@@ -453,6 +456,17 @@ void Server::run()
             continue;
         }
 
+        if (!isAllowedMethod(request.method, *location))
+        {
+            Response response(405, "Method Not Allowed");
+            response.headers["Content-Type"] = "text/plain";
+
+            std::string message = response.generate();
+            write(clientFd, message.c_str(), message.size());
+            close(clientFd);
+            continue;
+        }
+
         std::string filePath = buildFilePath(request.path, *location);
         std::string content;
 
@@ -545,6 +559,17 @@ std::string Server::buildFilePath(const std::string& path, const LocationConfig&
         relativePath.erase(0, 1);
 
     return locationRoot + relativePath;
+}
+
+bool Server::isAllowedMethod(const std::string& method, const LocationConfig& location) const
+{
+    for (size_t i = 0; i < location.methods.size(); i++)
+    {
+        if (method == location.methods[i])
+            return true;
+    }
+
+    return false;
 }
 
 int main(int argc, char* argv[])
