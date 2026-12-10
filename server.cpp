@@ -120,7 +120,7 @@ bool checkPath(const std::string& path)
     if (path.find("..") != std::string::npos)
         return false;
 
-	return true;
+    return true;
 }
 
 bool checkVersion(const std::string& version)
@@ -226,10 +226,6 @@ class Server
     public:
         int serverFd;
         int port;
-        std::string root;
-        bool autoindex;
-        std::string index;
-
         std::vector<LocationConfig> locations;
 
         Server(const ServerConfig& config); 
@@ -239,6 +235,7 @@ class Server
         void run();
 
         const LocationConfig* findLocation(const std::string& path) const;
+        std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
 
     // Prevent copying an object that owns a socket
     private:
@@ -246,7 +243,7 @@ class Server
         Server& operator=(const Server&);
 };
 
-Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), root(config.root), autoindex(config.autoindex), index(config.index), locations(config.locations)
+Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), locations(config.locations)
 {
 }
 
@@ -443,7 +440,20 @@ void Server::run()
         if (!request.parse(buffer, clientFd))
             continue;
 
-        std::string filePath = this->root + request.path;
+        const LocationConfig* location = findLocation(request.path);
+
+        if (location == NULL)
+        {
+            Response response(404, "Not Found");
+            response.headers["Content-Type"] = "text/plain";
+
+            std::string message = response.generate();
+            write(clientFd, message.c_str(), message.size());
+            close(clientFd);
+            continue;
+        }
+
+        std::string filePath = buildFilePath(request.path, *location);
         std::string content;
 
         std::cout << "File path: " << filePath << std::endl;
@@ -455,7 +465,7 @@ void Server::run()
             if (indexPath[indexPath.size() - 1] != '/')
                 indexPath += "/";
 
-            indexPath += this->index;
+            indexPath += location->index;
 
             if (readFile(indexPath, content))
                 filePath = indexPath;
@@ -463,7 +473,7 @@ void Server::run()
             {
                 std::string list;
 
-                if (this->autoindex && generateDirectoryList(filePath, list))
+                if (location->autoindex && generateDirectoryList(filePath, list))
                 {
                     Response response(200, list);
                     response.headers["Content-Type"] = "text/html";
@@ -521,6 +531,20 @@ const LocationConfig* Server::findLocation(const std::string& path) const
     }
 
     return best;
+}
+
+std::string Server::buildFilePath(const std::string& path, const LocationConfig& location) const
+{
+    std::string relativePath = path.substr(location.path.size());
+    std::string locationRoot = location.root;
+
+    if (locationRoot[locationRoot.size() - 1] != '/')
+        locationRoot += "/";
+
+    if (!relativePath.empty() && relativePath[0] == '/')
+        relativePath.erase(0, 1);
+
+    return locationRoot + relativePath;
 }
 
 int main(int argc, char* argv[])

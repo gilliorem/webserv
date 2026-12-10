@@ -351,7 +351,7 @@ bool parser(const std::string& filePath, Config& conf)
     if (!parseServerBlocks(fileContent, conf))
         return false;
 
-	return true;
+    return true;
 	//return Expected<T>(config);
 }
 

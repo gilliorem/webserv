@@ -32,15 +32,11 @@ struct ServerConfig
 {
     std::string addr;
     int port;
-    std::string root;
-    bool autoindex;
-    std::string index;
-
     // One server can contain multiple locations
     std::vector<LocationConfig> locations;
 
     // Default values if omitted in config
-    ServerConfig(): addr("localhost"), port(8080), root("."), autoindex(false), index("index.html")
+    ServerConfig(): addr("localhost"), port(8080)
     {
     }
 };
