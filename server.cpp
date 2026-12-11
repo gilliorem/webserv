@@ -14,7 +14,9 @@
 #include <cstdlib>	    // std::atoi
 #include "utils.hpp"    // split
 #include "Config.hpp"
+#include "Response.hpp"
 
+/*
 // Generate HTTP responses
 class Response
 {
@@ -76,6 +78,7 @@ std::string Response::generate()
 
     return response;
 }
+*/
 
 // Parse incoming HTTP requests
 // client request:   

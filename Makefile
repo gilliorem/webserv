@@ -8,10 +8,12 @@ NAME = webserv
 # Mandatory Sources
 SOURCES = server.cpp \
 		  utils.cpp  \
-		  conf_file_parser.cpp
+		  conf_file_parser.cpp \
+		  Response.cpp
 OBJECTS = $(SOURCES:.cpp=.o)
 HEADERS = utils.hpp  \
-		  Config.hpp
+		  Config.hpp \
+		  Response.hpp
 
 # Rules
 # Compile
