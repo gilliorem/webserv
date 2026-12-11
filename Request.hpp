@@ -20,7 +20,7 @@ class Request
         std::map<std::string, std::string> headers;
         std::string body;
 
-        bool parse(char* buffer, int clientFd);
+        int parse(const std::string& buffer);
 
     private:
         bool checkMethod(const std::string& method) const;
