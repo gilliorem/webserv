@@ -4,7 +4,7 @@
 #include "Response.hpp"
 #include "utils.hpp"
 
-bool checkMethod(const std::string& method)
+bool Request::checkMethod(const std::string& method) const
 {
 	if (method != "GET" && method != "POST" && method != "DELETE")
 	{
@@ -14,7 +14,7 @@ bool checkMethod(const std::string& method)
 	return true;
 }
 
-bool checkPath(const std::string& path)
+bool Request::checkPath(const std::string& path) const
 {
 	if (path.empty() || path.length() > 1024)
 	{
@@ -32,7 +32,7 @@ bool checkPath(const std::string& path)
     return true;
 }
 
-bool checkVersion(const std::string& version)
+bool Request::checkVersion(const std::string& version) const
 {
 	if (version != "HTTP/1.1")
 	{

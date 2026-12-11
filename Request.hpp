@@ -21,6 +21,11 @@ class Request
         std::string body;
 
         bool parse(char* buffer, int clientFd);
+
+    private:
+        bool checkMethod(const std::string& method) const;
+        bool checkPath(const std::string& path) const;
+        bool checkVersion(const std::string& version) const;        
 };
 
 #endif
