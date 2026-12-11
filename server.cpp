@@ -9,12 +9,13 @@
 #include <iostream>
 #include <sys/socket.h>
 #include <netinet/in.h>
-#include <unistd.h>     // read, close
+#include <unistd.h>     // write, read, close
 #include <map>
 #include <cstdlib>	    // std::atoi
 #include "utils.hpp"    // split
 #include "Config.hpp"
 #include "Response.hpp"
+#include "Request.hpp"
 
 /*
 // Generate HTTP responses
@@ -87,6 +88,7 @@ std::string Response::generate()
 //	    User-Agent: curl/7.81.0
 //	    Accept: */*
 //
+/*
 class Request
 {
 	public:
@@ -225,6 +227,7 @@ bool Request::parse(char* buffer, int clientFd)
     std::cout << "Request has been read successfully\n";
     return true;
 }
+*/
 
 // Create sockets, accept clients, coordinate requests and responses
 class Server
