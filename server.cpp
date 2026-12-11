@@ -28,7 +28,6 @@ class Response
 
         std::string getStatusText() const;
         std::string generate();
-		
 };
 
 Response::Response(int statusCode, const std::string& body): statusCode(statusCode), body(body)
@@ -69,7 +68,9 @@ std::string Response::generate()
 
     response += "HTTP/1.1 " + ss.str() + " " + getStatusText() + "\r\n";
     response += "Content-Length: " + ssSize.str() + "\r\n";
-    response += "Content-Type: " + headers["Content-Type"] + "\r\n";
+    //response += "Content-Type: " + headers["Content-Type"] + "\r\n";
+    for (std::map<std::string, std::string>::const_iterator it = headers.begin(); it != headers.end(); ++it)
+        response += it->first + ": " + it->second + "\r\n";
     response += "\r\n";
     response += body;
 
@@ -138,41 +139,41 @@ bool checkVersion(const std::string& version)
 
 bool Request::parse(char* buffer, int clientFd)
 {
-        std::vector<std::string> header_body = split(buffer, "\r\n\r\n");
+    std::vector<std::string> header_body = split(buffer, "\r\n\r\n");
 
-        if (header_body.size() < 2)
-        {
-            close(clientFd);
-            return false;
-        }
+    if (header_body.size() < 2)
+    {
+        close(clientFd);
+        return false;
+    }
 
-        std::cout << "header:\n" << header_body[0] << std::endl;
-        std::cout << "body:\n" << header_body[1] << std::endl;
-        
-		std::vector<std::string> headerLines = split(header_body[0], "\r\n"); // store our lines
+    std::cout << "header:\n" << header_body[0] << std::endl;
+    std::cout << "body:\n" << header_body[1] << std::endl;
 
-        // Request firstLine: GET / HTTP/1.1
-		std::cout << "first line: " << headerLines[0] << std::endl;
-		this->firstLine = split(headerLines[0], " ");
+    std::vector<std::string> headerLines = split(header_body[0], "\r\n"); // store our lines
 
-        if (this->firstLine.size() != 3)
-        {
-            Response response(400, "");
-            std::string message = response.generate();
-	    write(clientFd, message.c_str(), message.size()); // should not be here (not responsible for handling error case)
-	    close(clientFd);
-	    return false;
-        }
+    // Request firstLine: GET / HTTP/1.1
+    std::cout << "first line: " << headerLines[0] << std::endl;
+    this->firstLine = split(headerLines[0], " ");
 
-	if (!checkMethod(this->firstLine[0]))
-        {
-            Response response(501, "");
-            std::string message = response.generate();
-            write(clientFd, message.c_str(), message.size());
-	    close(clientFd);
-	    return false;
-        }
-	this->method = this->firstLine[0];
+    if (this->firstLine.size() != 3)
+    {
+        Response response(400, "");
+        std::string message = response.generate();
+        write(clientFd, message.c_str(), message.size()); // should not be here (not responsible for handling error case)
+        close(clientFd);
+        return false;
+    }
+
+    if (!checkMethod(this->firstLine[0]))
+    {
+        Response response(501, "");
+        std::string message = response.generate();
+        write(clientFd, message.c_str(), message.size());
+        close(clientFd);
+        return false;
+    }
+    this->method = this->firstLine[0];
 
     if (!checkPath(this->firstLine[1]))
     { 
@@ -182,44 +183,44 @@ bool Request::parse(char* buffer, int clientFd)
         close(clientFd);
         return false;
     }
-	this->path = this->firstLine[1];
+    this->path = this->firstLine[1];
 
-	if (!checkVersion(this->firstLine[2]))
+    if (!checkVersion(this->firstLine[2]))
+    {
+        Response response(505, "");
+        std::string message = response.generate();
+        write(clientFd, message.c_str(), message.size());
+        close(clientFd);
+        return false;
+    }
+    this->version = this->firstLine[2];
+
+    // Request Headers
+    for (size_t i = 1; i < headerLines.size(); i++)
+    {
+        std::cout << "headerLines[" << i << "]: \n";
+        std::vector<std::string> key_value = split(headerLines[i], ": ");
+
+        if (key_value.size() < 2)
         {
-            Response response(505, "");
+            Response response(400, "Bad Request");
+            response.headers["Content-Type"] = "text/plain";
+
             std::string message = response.generate();
             write(clientFd, message.c_str(), message.size());
-	    close(clientFd);
-	    return false;
-        }
-	this->version = this->firstLine[2];
-
-        // Request Headers
-        for (size_t i = 1; i < headerLines.size(); i++)
-        {
-            std::cout << "headerLines[" << i << "]: \n";
-            std::vector<std::string> key_value = split(headerLines[i], ": ");
-
-            if (key_value.size() < 2)
-            {
-                Response response(400, "Bad Request");
-                response.headers["Content-Type"] = "text/plain";
-
-                std::string message = response.generate();
-                write(clientFd, message.c_str(), message.size());
-                close(clientFd);
-                return false;
-            }
-
-            std::cout << "key: " << key_value[0] << std::endl;
-            std::cout << "value: " << key_value[1] << std::endl;
-            this->headers[key_value[0]] = key_value[1];
+            close(clientFd);
+            return false;
         }
 
-        // Request Body
-        this->body = header_body[1];
-		std::cout << "Request has been read successfully\n";
-        return true;
+        std::cout << "key: " << key_value[0] << std::endl;
+        std::cout << "value: " << key_value[1] << std::endl;
+        this->headers[key_value[0]] = key_value[1];
+    }
+
+    // Request Body
+    this->body = header_body[1];
+    std::cout << "Request has been read successfully\n";
+    return true;
 }
 
 // Create sockets, accept clients, coordinate requests and responses
@@ -239,6 +240,7 @@ class Server
         const LocationConfig* findLocation(const std::string& path) const;
         std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
         bool isAllowedMethod(const std::string& method, const LocationConfig& location) const;
+        std::string buildAllowHeader(const LocationConfig& location) const;
 
     // Prevent copying an object that owns a socket
     private:
@@ -460,6 +462,7 @@ void Server::run()
         {
             Response response(405, "Method Not Allowed");
             response.headers["Content-Type"] = "text/plain";
+            response.headers["Allow"] = buildAllowHeader(*location);
 
             std::string message = response.generate();
             write(clientFd, message.c_str(), message.size());
@@ -570,6 +573,21 @@ bool Server::isAllowedMethod(const std::string& method, const LocationConfig& lo
     }
 
     return false;
+}
+
+std::string Server::buildAllowHeader(const LocationConfig& location) const
+{
+    std::string result;
+
+    for (size_t i = 0; i < location.methods.size(); i++)
+    {
+        result += location.methods[i];
+        
+        if (i != location.methods.size() - 1)
+            result += ", ";
+    }
+
+    return result;
 }
 
 int main(int argc, char* argv[])
