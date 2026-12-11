@@ -48,6 +48,20 @@ Expected parser()
 	return Expected::success(Conf(port, lines[2]))
 }
 ```
+
+## Parse a file path
+error, root and location values are all file paths that need to be parsed properly.
+rules for parsing a file path:
+- the string itself: has 2 size limits: the individual substring in between '/'(255) and the whole path(4096).  the character '/' is forbidden in the filename.
+- it has to lead to a file
+- the file must be openable
+• 
+	1. The string is not empty. - ok
+	2. Total length is less than `PATH_MAX` (from <limits.h>). - ok
+	3. Each segment between / characters is 255 bytes or fewer `NAME_MAX`. - split on / - count the len of each substrings - ok
+	4. It contains no embedded null bytes (\0) or disallowed characters for your specific application (like .. directory traversal attempts). - ok
+
+
 ## Having getters in the Expected class
 I first thought that having getters in the Expected class was useless as we are setting the values in the member functions `success()` and `fail()`. WRONG.
 We need getters for our caller: the `main()` will need to check if the Expected values are correct, and it will need the port, the location.

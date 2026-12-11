@@ -1,3 +1,4 @@
+#include <limits.h>
 #include "utils.hpp"
 #include <utility>
 #include <map>
@@ -44,7 +45,7 @@ std::pair<std::string, int> splitSocketAddr(const std::string &socket)
     std::string addr = socket.substr(0, findColon);
     std::string port = socket.substr(findColon + 1);
     socketPair.first = addr;
-    socketPair.second = stoi98_stream(socketPair.first);
+    socketPair.second = stoi98_stream(port);
 
     return socketPair;
 }
@@ -165,42 +166,116 @@ class Error
 
 class Listen 
 {
-
 	private:
-        std::vector<std::string> _pair;
-        std::string _literal;
-		std::pair<std::string> _socketPair;
-        std::string _socket;
-        std::string _addr;
+		std::vector<std::string> _pair;
+		std::string _literal;
+		std::pair<std::string, int> _socketPair;
+		std::string _socket;
+		std::string _addr;
 		int _port;
     public:
-        Listen():_pair(0), _literal(""), _socketPair(0), _socket(""), _addr("localhost"), _port(80) { }
+        Listen():_pair(0), _literal("listen"), _socketPair("localhost", 80), _socket(""), _addr("localhost"), _port(80) { }
         static Expected<Listen> parser(const std::string &listenLine)
         {
-			Listen lst;
-            lst._pair = getWords(listenLine);
-            if (lst._pair.size() != 2)
-                return Expected<Listen>::fail("The listen _pair has not exactly 2 elements");
-			lst._literal = lst._pair[0];
-			lst._socket = lst._pair[1];
-			lst._socketPair = splitSocketAddr(lst._socket);
-			lst._addr = lst._socketPair[0];
-			lst._port= lst._socketPair[1]; 
-            lst._pair = lst._pair;
-            lst._addr = lst._socketPair.first();
-            lst._port= lst._socketPair.second();
-            return Expected<Listen>::success(lst);
+		Listen lst;
+		lst._pair = getWords(listenLine);
+		if (lst._pair.size() != 2)
+			return Expected<Listen>::fail("The listen _pair has not exactly 2 elements");
+		lst._literal = lst._pair[0];
+		lst._socket = lst._pair[1];
+		lst._socketPair = splitSocketAddr(lst._socket);
+		lst._addr = lst._socketPair.first;
+		lst._port= lst._socketPair.second;
+		return Expected<Listen>::success(lst);
         }
 };
 
+bool checkFilePath(const std::string &path)
+{
+	if (path.empty())
+	{
+		std::cout << "Empty path\n";
+		return false;
+	}
+	if (path.length() > PATH_MAX)
+	{
+		std::cout << "Path characters limit exceeded\n";
+		return false;
+	}
+
+	std::vector<std::string> fileSegments = split(path, "/");
+	for (std::vector<std::string>::iterator it = fileSegments.begin(); it != fileSegments.end(); ++it)
+	{
+		std::cout << "File segment: " << *it << std::endl;
+		if (it->length() > NAME_MAX)
+		{
+			std::cout << "File segment characters limit exceeded\n";
+			return false;
+		}
+		size_t pos = it->find("..");
+		size_t nullPos = it->find('\0');
+		if (pos != std::string::npos) 
+		{
+			std::cout << it[pos] << " char found at pos: " << pos << std::endl;
+			return false;
+		}
+		else if (nullPos != std::string::npos)
+		{
+			std::cout << "Nul char found at pos: " << nullPos << std::endl;
+			return false;	
+		}
+	}
+	return true;
+}
+
 class Root
 {
-    
+	private:
+		std::vector<std::string> _pair;
+		std::string _literal;
+		std::string _path;
+	public:
+		Root():_pair(0), _literal("root"), _path("/") {  }
+		static Expected<Root> parser(const std::string &rootLine)
+		{
+			Root root;
+			root._pair = getWords(rootLine);
+			if (root._pair.size() != 2)
+				return Expected<Root>::fail("root pair has not 2 elements");
+			if (root._pair[0] != "root")
+				return Expected<Root>::fail("root literal spell wrongly");
+			root._literal = root._pair[0]; 
+			if (root._pair[1].length() > 1)
+			{
+				if(checkFilePath(root._pair[1]) == false)
+					return Expected<Root>::fail("File path error:");
+			}
+			return Expected<Root>::success(root);
+		}
 };
 
 class Location
 {
-
+	private:
+		std::vector<std::string> _pair;
+		std::string _literal;
+		std::string _path;
+	public:
+		Location():_pair(0), _literal("location"), _path(".") {  }
+		static Expected<Location> parser(const std::string &locationLine)
+		{
+			Location loc;
+			loc._pair = getWords(locationLine);
+			if (loc._pair.size() != 2)
+				return Expected<Location>::fail("location literal spell wrongly");
+		loc._literal = loc._pair[0]; 
+		if (loc._pair[1].length() > 1)
+		{
+			if(checkFilePath(loc._pair[1]) == false)
+				return Expected<Location>::fail("File path error:");
+		}
+		return Expected<Location>::success(loc);
+		}
 };
 
 //identify token will check if the first word of the line is in the token list
@@ -291,7 +366,6 @@ class Config
 		std::string serverEndLine;
 		std::string listenLine;
 		std::string locationLine;
-
 		Config():rootLine(""), serverBeginLine(""), serverEndLine("") {  }
 		static Expected<Config> parseConfig(const std::string& filePath)
 		{
@@ -341,16 +415,16 @@ class ServerConfig
                     std::string listenLine = *it;
                     Expected<Listen> resLstn = Listen::parser(listenLine);
                     Listen lstn = resLstn.value();
-                    std::cout << "Lstn key: " << lstn.key << std::endl;
-                    std::cout << "Lstn value: " << lstn.value << std::endl;
-                    std::cout << "Lstn port addr: " << lstn.addr << std::endl;
-                    std::cout << "Lstn port number: " << lstn.portStr << std::endl;
-                    
-                    if (!isDigitOnly(lstn.portStr))
-                        return Expected<ServerConfig>::fail("Port number non-all digits");
-                    if (stoi(lstn.portStr) < 0 || stoi(lstn.portStr)> 49152)
-                        return Expected<ServerConfig>::fail("Port number is out of range");
-                    pPort = stoi(lstn.portStr);
+                   // std::cout << "Lstn key: " << lstn.key << std::endl;
+                   // std::cout << "Lstn value: " << lstn.value << std::endl;
+                   // std::cout << "Lstn port addr: " << lstn.addr << std::endl;
+                   // std::cout << "Lstn port number: " << lstn.portStr << std::endl;
+                   // 
+                   // if (!isDigitOnly(lstn.portStr))
+                   //     return Expected<ServerConfig>::fail("Port number non-all digits");
+                   // if (stoi(lstn.portStr) < 0 || stoi(lstn.portStr)> 49152)
+                   //     return Expected<ServerConfig>::fail("Port number is out of range");
+                   // pPort = stoi(lstn.portStr);
                     break;
                 }
             }
@@ -365,18 +439,21 @@ int main(int argc, char* argv[])
 {
 
 	if (argc != 2) { std::cout << "need valid file as an argument\n"; return 1; }
-	Expected<Config> eCfg = Config::parser(argv[1]);
-    Expected<ServerConfig> res = ServerConfig::parser(argv[1]);
+	//Expected<Config> eCfg = Config::parser(argv[1]);
+	const std::string filePath = "var/www/html/index.html";
+	checkFilePath(filePath);
+	return 0;
+	Expected<ServerConfig> res = ServerConfig::parser(argv[1]);
 
-    if (!res.hasValue())
-    {
-	    std::cerr << "Error parsing conf file:" << res.message() << std::endl;
-    }
+	if (!res.hasValue())
+	{
+		std::cerr << "Error parsing conf file:" << res.message() << std::endl;
+	}
 
 	Config cfg;
-    ServerConfig sCfg = res.value();
-    std::cout << "Port:" << sCfg.port() << std::endl;
-    std::cout << "Location:" << sCfg.location() << std::endl;
+	ServerConfig sCfg = res.value();
+	std::cout << "Port:" << sCfg.port() << std::endl;
+	std::cout << "Location:" << sCfg.location() << std::endl;
 
-    return 0;
+	return 0;
 }
