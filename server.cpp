@@ -1,4 +1,4 @@
-#include <sys/stat.h>   // stat, S_ISDIR
+#include <sys/stat.h>   // stat, S_ISDIR, S_ISREG
 #include <dirent.h>     // opendir, readdir, closedir
 #include <sys/types.h>
 #include <sys/uio.h>
@@ -31,15 +31,19 @@ class Server
         bool setup();
         void run();
 
-        const LocationConfig* findLocation(const std::string& path) const;
-        std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
         bool isAllowedMethod(const std::string& method, const LocationConfig& location) const;
         std::string buildAllowHeader(const LocationConfig& location) const;
 
-    // Prevent copying an object that owns a socket
     private:
+        // Prevent copying an object that owns a socket
         Server(const Server&);
         Server& operator=(const Server&);
+
+        const LocationConfig* findLocation(const std::string& path) const;
+        std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
+        Response handleGet(const Request& request, const LocationConfig& location) const;
+        // handlePost();
+        // handleDelete();
 };
 
 Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), locations(config.locations)
@@ -83,17 +87,6 @@ bool Server::setup()
 
 	std::cout << "Listening on port:" << this->port << std::endl;
     return true;
-}
-
-bool isDirectory(const std::string& path)
-{ 
-    struct stat fileInfo;
-
-    // stat() retrives data about a file or directory and stores it in a struct stat
-    if (stat(path.c_str(), &fileInfo) != 0)
-        return false;
-
-    return S_ISDIR(fileInfo.st_mode);
 }
 
 bool generateDirectoryList(const std::string& path, std::string& content)
@@ -146,27 +139,6 @@ bool generateDirectoryList(const std::string& path, std::string& content)
     return true;
 }
 
-// Can use binary mode for all file types: .txt, .html, .css, .png, .jpg, .pdf
-bool readFile(const std::string& path, std::string& content)
-{
-    std::ifstream file(path.c_str(), std::ios::binary);
-
-    if (!file)
-        return false;
-
-    // Read the file buffer directly into a stringstream
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    
-    if (file.bad())
-        return false;
-
-    // Store the stream content into a single string variable
-    content = buffer.str();
-
-    return true;
-}
-
 // Content-Type: HTML, CSS, JS, PNG, JPG, TXT
 std::string getContentType(const std::string& path)
 {
@@ -201,10 +173,97 @@ std::string getContentType(const std::string& path)
     return "application/octet-stream";
 }
 
+Response Server::handleGet(const Request& request, const LocationConfig& location) const
+{
+    // Build the filesystem path
+    std::string filePath = buildFilePath(request.path, location);
+    std::cout << "File path: " << filePath << std::endl;
+
+    // Check whether the path exists
+    struct stat fileInfo;
+
+    // stat() retrives data about a file or directory and stores it in a struct stat
+    if (stat(filePath.c_str(), &fileInfo) != 0)
+    {
+        Response response(404, "Not Found");
+        response.headers["Content-Type"] = "text/plain";
+        return response;
+    }
+    
+    // Handle directories and index files
+    if (S_ISDIR(fileInfo.st_mode))
+    {
+        if (filePath[filePath.size() - 1] != '/')
+            filePath += "/";
+
+        std::string indexPath = filePath + location.index;
+        struct stat indexInfo;
+
+        // Check for regular file
+        if (stat(indexPath.c_str(), &indexInfo) == 0 && S_ISREG(indexInfo.st_mode))
+            filePath = indexPath;
+        else if (location.autoindex)
+        {
+            std::string list;
+
+            // Generate directory listings when auindex is enabled
+            if (generateDirectoryList(filePath, list))
+            {
+                Response response(200, list);
+                response.headers["Content-Type"] = "text/html";
+                return response;
+            }
+            Response response(403, "Forbidden");
+            response.headers["Content-Type"] = "text/plain";
+            return response;
+        }
+        else
+        {
+            Response response(403, "Forbidden");
+            response.headers["Content-Type"] = "text/plain";
+            return response;
+        }
+    }
+    else if (!S_ISREG(fileInfo.st_mode))
+    {
+        Response response(403, "Forbidden");
+        response.headers["Content-Type"] = "text/plain";
+        return response;
+    }
+
+    // Read static files and determine Content-Type
+    // Use binary mode for all file types: .txt, .html, .css, .png, .jpg, .pdf, JavaScript
+    std::ifstream file(filePath.c_str(), std::ios::binary);
+
+    if (!file.is_open())
+    {
+        Response response(403, "Forbidden");
+        response.headers["Content-Type"] = "text/plain";
+        return response;
+    }
+
+    // Read the file buffer directly into a stringstream
+    std::stringstream buffer;
+    buffer << file.rdbuf();
+    
+    // Has the stream encountered a serious error?
+    if (file.bad())
+    {
+        Response response(500, "Internal Server Error");
+        response.headers["Content-Type"] = "text/plain";
+        return response;
+    }
+    
+    Response response(200, buffer.str());
+    response.headers["Content-Type"] = getContentType(filePath);
+    return response;
+}
+
 void Server::run()
 {
 	while (true)
 	{
+        // Accept client connections
 		int clientFd = accept(this->serverFd, NULL, NULL);
 		if (clientFd == -1)
 		{
@@ -212,6 +271,7 @@ void Server::run()
             continue;
 		}
 
+        // Read requests
 		char buffer[1024]; 
 		ssize_t bytes_read = read(clientFd, buffer, sizeof(buffer) - 1); // read request 
 
@@ -234,7 +294,7 @@ void Server::run()
 			std::cout << "End of request\n";
 		}
 
-		// check request buffer
+		// Parse and validate request
 		Request request;
         int parseStatus = request.parse(std::string(buffer, bytes_read));
 
@@ -248,6 +308,7 @@ void Server::run()
             continue;
         }
 
+        // Find the matching location
         const LocationConfig* location = findLocation(request.path);
 
         if (location == NULL)
@@ -273,65 +334,14 @@ void Server::run()
             continue;
         }
 
-        std::string filePath = buildFilePath(request.path, *location);
-        std::string content;
-
-        std::cout << "File path: " << filePath << std::endl;
-
-        if (isDirectory(filePath))
+        //if (request.method == "GET")
         {
-            std::string indexPath = filePath;
-
-            if (indexPath[indexPath.size() - 1] != '/')
-                indexPath += "/";
-
-            indexPath += location->index;
-
-            if (readFile(indexPath, content))
-                filePath = indexPath;
-            else
-            {
-                std::string list;
-
-                if (location->autoindex && generateDirectoryList(filePath, list))
-                {
-                    Response response(200, list);
-                    response.headers["Content-Type"] = "text/html";
-
-                    std::string message = response.generate();
-                    write(clientFd, message.c_str(), message.size());
-                    close(clientFd);
-                    continue;
-                }
-
-                Response response(403, "Forbidden");
-                response.headers["Content-Type"] = "text/plain";
-
-                std::string message = response.generate();
-                write(clientFd, message.c_str(), message.size());
-                close(clientFd);
-                continue;
-            }
-        }
-
-        if (!readFile(filePath, content))
-        {
-            Response response(404, "Not Found");
-            response.headers["Content-Type"] = "text/plain";
-
+            Response response = handleGet(request, *location);
             std::string message = response.generate();
             write(clientFd, message.c_str(), message.size());
+            close(clientFd);
+            //continue;
         }
-        else
-        {
-		    Response response(200, content);
-            response.headers["Content-Type"] = getContentType(filePath);
-
-            std::string message = response.generate();
-            write(clientFd, message.c_str(), message.size());
-        }
-
-		close(clientFd);
     }
 }
 
@@ -392,6 +402,7 @@ std::string Server::buildAllowHeader(const LocationConfig& location) const
 
     return result;
 }
+
 
 int main(int argc, char* argv[])
 {
