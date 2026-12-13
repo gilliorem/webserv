@@ -43,15 +43,18 @@ bool Request::checkVersion(const std::string& version) const
 
 int Request::parse(const std::string& buffer)
 {
-    std::vector<std::string> header_body = split(buffer, "\r\n\r\n");
+    std::string::size_type pos = buffer.find("\r\n\r\n");
 
-    if (header_body.size() < 2)
+    if (pos == std::string::npos)
         return 400;
 
-    std::cout << "header:\n" << header_body[0] << std::endl;
-    std::cout << "body:\n" << header_body[1] << std::endl;
+    std::string header = buffer.substr(0, pos);
+    std::string body = buffer.substr(pos + 4);
 
-    std::vector<std::string> headerLines = split(header_body[0], "\r\n"); // store our lines
+    std::cout << "header:\n" << header << std::endl;
+    std::cout << "body:\n" << body << std::endl;
+
+    std::vector<std::string> headerLines = split(header, "\r\n"); // store our lines
 
     // Request firstLine: GET / HTTP/1.1
     std::cout << "first line: " << headerLines[0] << std::endl;
@@ -87,7 +90,7 @@ int Request::parse(const std::string& buffer)
     }
 
     // Request Body
-    this->body = header_body[1];
+    this->body = body;
     std::cout << "Request has been read successfully\n";
     return 0;
 }
