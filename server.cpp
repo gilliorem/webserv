@@ -334,14 +334,14 @@ void Server::run()
             continue;
         }
 
-        //if (request.method == "GET")
-        {
-            Response response = handleGet(request, *location);
-            std::string message = response.generate();
-            write(clientFd, message.c_str(), message.size());
-            close(clientFd);
-            //continue;
-        }
+        Response response(501, "Not Implemented");
+        
+        if (request.method == "GET")
+            response = handleGet(request, *location);
+            
+        std::string message = response.generate();
+        write(clientFd, message.c_str(), message.size());
+        close(clientFd);
     }
 }
 
