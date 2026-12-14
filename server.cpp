@@ -1,4 +1,5 @@
 #include <sys/stat.h>   // stat, S_ISDIR, S_ISREG
+#include <cstdio>       // std::remove
 #include <dirent.h>     // opendir, readdir, closedir
 #include <sys/types.h>
 #include <sys/uio.h>
@@ -43,7 +44,7 @@ class Server
         std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
         Response handleGet(const Request& request, const LocationConfig& location) const;
         // handlePost();
-        // handleDelete();
+        Response handleDelete(const Request& request, const LocationConfig& location) const;
 };
 
 Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), locations(config.locations)
@@ -87,6 +88,64 @@ bool Server::setup()
 
 	std::cout << "Listening on port:" << this->port << std::endl;
     return true;
+}
+
+const LocationConfig* Server::findLocation(const std::string& path) const
+{
+    const LocationConfig* best = NULL;
+
+    for (size_t i = 0; i < this->locations.size(); i++)
+    {
+        const LocationConfig& location = this->locations[i];
+
+        if (location.path == "/" || path == location.path || path.find(location.path + "/") == 0)
+        {
+            if (best == NULL || location.path.size() > best->path.size())
+                best = &location;
+        }
+    }
+
+    return best;
+}
+
+bool Server::isAllowedMethod(const std::string& method, const LocationConfig& location) const
+{
+    for (size_t i = 0; i < location.methods.size(); i++)
+    {
+        if (method == location.methods[i])
+            return true;
+    }
+
+    return false;
+}
+
+std::string Server::buildAllowHeader(const LocationConfig& location) const
+{
+    std::string result;
+
+    for (size_t i = 0; i < location.methods.size(); i++)
+    {
+        result += location.methods[i];
+        
+        if (i != location.methods.size() - 1)
+            result += ", ";
+    }
+
+    return result;
+}
+
+std::string Server::buildFilePath(const std::string& path, const LocationConfig& location) const
+{
+    std::string relativePath = path.substr(location.path.size());
+    std::string locationRoot = location.root;
+
+    if (locationRoot[locationRoot.size() - 1] != '/')
+        locationRoot += "/";
+
+    if (!relativePath.empty() && relativePath[0] == '/')
+        relativePath.erase(0, 1);
+
+    return locationRoot + relativePath;
 }
 
 bool generateDirectoryList(const std::string& path, std::string& content)
@@ -259,6 +318,45 @@ Response Server::handleGet(const Request& request, const LocationConfig& locatio
     return response;
 }
 
+Response Server::handleDelete(const Request& request, const LocationConfig& location) const
+{
+    // Build the filesystem path
+    std::string filePath = buildFilePath(request.path, location);
+
+    std::cout << "DELETE file path: " << filePath << std::endl;
+    
+    // Check whether the path exists
+    struct stat fileInfo;
+
+    // stat() retrives data about a file or directory and stores it in a struct stat
+    if (stat(filePath.c_str(), &fileInfo) != 0)
+    {
+        Response response(404, "Not Found");
+        response.headers["Content-Type"] = "text/plain";
+        return response;
+    }
+    
+    // Reject directories and unsupported file types
+    if (!S_ISREG(fileInfo.st_mode))
+    {
+        Response response(403, "Forbidden");
+        response.headers["Content-Type"] = "text/plain";
+        return response;
+    }
+
+    // Delete the file using std::remove()
+    // Handle deletion errors
+    if (std::remove(filePath.c_str()) != 0)
+    {
+        Response response(500, "Internal Server Error");
+        response.headers["Content-Type"] = "text/plain";
+        return response;
+    }
+
+    // 204 No Content: Successfully deleted, without a response body
+    return Response(204, "");
+}
+
 void Server::run()
 {
 	while (true)
@@ -338,71 +436,14 @@ void Server::run()
         
         if (request.method == "GET")
             response = handleGet(request, *location);
+        else if (request.method == "DELETE")
+            response = handleDelete(request, *location);
             
         std::string message = response.generate();
         write(clientFd, message.c_str(), message.size());
         close(clientFd);
     }
 }
-
-const LocationConfig* Server::findLocation(const std::string& path) const
-{
-    const LocationConfig* best = NULL;
-
-    for (size_t i = 0; i < this->locations.size(); i++)
-    {
-        const LocationConfig& location = this->locations[i];
-
-        if (location.path == "/" || path == location.path || path.find(location.path + "/") == 0)
-        {
-            if (best == NULL || location.path.size() > best->path.size())
-                best = &location;
-        }
-    }
-
-    return best;
-}
-
-std::string Server::buildFilePath(const std::string& path, const LocationConfig& location) const
-{
-    std::string relativePath = path.substr(location.path.size());
-    std::string locationRoot = location.root;
-
-    if (locationRoot[locationRoot.size() - 1] != '/')
-        locationRoot += "/";
-
-    if (!relativePath.empty() && relativePath[0] == '/')
-        relativePath.erase(0, 1);
-
-    return locationRoot + relativePath;
-}
-
-bool Server::isAllowedMethod(const std::string& method, const LocationConfig& location) const
-{
-    for (size_t i = 0; i < location.methods.size(); i++)
-    {
-        if (method == location.methods[i])
-            return true;
-    }
-
-    return false;
-}
-
-std::string Server::buildAllowHeader(const LocationConfig& location) const
-{
-    std::string result;
-
-    for (size_t i = 0; i < location.methods.size(); i++)
-    {
-        result += location.methods[i];
-        
-        if (i != location.methods.size() - 1)
-            result += ", ";
-    }
-
-    return result;
-}
-
 
 int main(int argc, char* argv[])
 {

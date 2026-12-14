@@ -9,6 +9,8 @@ std::string Response::getStatusText() const
 {
     if (this->statusCode == 200)
         return "OK";
+    if (this->statusCode == 204)
+        return "No Content";
     if (this->statusCode == 400)
         return "Bad Request";
     if (this->statusCode == 403)
@@ -38,12 +40,17 @@ std::string Response::generate()
     ssSize << body.size();
 
     response += "HTTP/1.1 " + ss.str() + " " + getStatusText() + "\r\n";
-    response += "Content-Length: " + ssSize.str() + "\r\n";
-    //response += "Content-Type: " + headers["Content-Type"] + "\r\n";
+
+    if (this->statusCode != 204)
+        response += "Content-Length: " + ssSize.str() + "\r\n";
+    
     for (std::map<std::string, std::string>::const_iterator it = headers.begin(); it != headers.end(); ++it)
         response += it->first + ": " + it->second + "\r\n";
+    
     response += "\r\n";
-    response += body;
+    
+    if (this->statusCode != 204)
+        response += body;
 
     return response;
 }
