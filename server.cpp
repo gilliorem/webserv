@@ -24,6 +24,7 @@ class Server
     public:
         int serverFd;
         int port;
+        size_t clientMaxBodySize;
         std::vector<LocationConfig> locations;
 
         Server(const ServerConfig& config); 
@@ -43,11 +44,11 @@ class Server
         const LocationConfig* findLocation(const std::string& path) const;
         std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
         Response handleGet(const Request& request, const LocationConfig& location) const;
-        // handlePost();
+        Response handlePost(const Request& request, const LocationConfig& location) const;
         Response handleDelete(const Request& request, const LocationConfig& location) const;
 };
 
-Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), locations(config.locations)
+Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), clientMaxBodySize(config.clientMaxBodySize), locations(config.locations)
 {
 }
 
@@ -318,6 +319,48 @@ Response Server::handleGet(const Request& request, const LocationConfig& locatio
     return response;
 }
 
+Response Server::handlePost(const Request& request, const LocationConfig& location) const
+{
+    // Build the filesystem path
+    std::string filePath = buildFilePath(request.path, location);
+
+    std::cout << "POST file path: " << filePath << std::endl;
+    std::cout << "Body size: " << request.body.size() << std::endl;
+
+    // Validate the upload destination
+    // Validate parent directory
+    std::string::size_type pos = filePath.rfind('/');
+    std::string parentPath = filePath.substr(0, pos + 1);
+
+    struct stat parentInfo;
+
+    if (stat(parentPath.c_str() ,&parentInfo) != 0 || !S_ISDIR(parentInfo.st_mode))
+    {
+        Response response(404, "Not Found");
+        response.headers["Content-Type"] = "text/plain";
+        return response;
+    }
+
+    // Reject existing destinations
+    struct stat fileInfo;
+
+    // stat() retrives data about a file or directory and stores it in a struct stat
+    if (stat(filePath.c_str(), &fileInfo) == 0)
+    {
+        Response response(409, "Conflict");
+        response.headers["Content-Type"] = "text/plain";
+        return response;
+    }
+
+    // Validate Content-Length and request completeness
+    // Enforce maximum body size
+    // Write the request body using std::ofstream
+    // Handle existing files and write errors
+    // 201 Created
+
+    return Response(501, "Not Implemented");
+}
+
 Response Server::handleDelete(const Request& request, const LocationConfig& location) const
 {
     // Build the filesystem path
@@ -394,7 +437,14 @@ void Server::run()
 
 		// Parse and validate request
 		Request request;
-        int parseStatus = request.parse(std::string(buffer, bytes_read));
+        int parseStatus = request.parse(std::string(buffer, bytes_read), this->clientMaxBodySize);
+
+        if (parseStatus == -1)
+        {
+            std::cout << "Incomplete request\n";
+            close(clientFd);
+            continue;
+        }
 
         if (parseStatus != 0)
         {
@@ -436,6 +486,8 @@ void Server::run()
         
         if (request.method == "GET")
             response = handleGet(request, *location);
+        else if (request.method == "POST")
+            response = handlePost(request, *location);
         else if (request.method == "DELETE")
             response = handleDelete(request, *location);
             

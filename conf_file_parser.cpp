@@ -109,7 +109,7 @@ bool checkServerBlocks(const std::vector<std::string>& fileContent)
     return true;
 }
 
-bool parseListen(const std::string& value, ServerConfig& server)
+static bool parseListen(const std::string& value, ServerConfig& server)
 {
     size_t pos = value.find(':');
 
@@ -140,17 +140,38 @@ bool parseListen(const std::string& value, ServerConfig& server)
     return true;
 }
 
-bool isConfigKey(const std::string& value)
+static bool parseClientMaxBodySize(const std::string& value, ServerConfig& server)
 {
-    if (value == "--//SERVER_BEGIN//--" || value == "listen" || value == "root"
-            || value == "location" || value == "autoindex" || value == "index"
-            || value == "methods" || value == "--//SERVER_END//--")
+    if (value.empty())
+        return false;
+
+    for (size_t i = 0; i < value.size(); i++)
+    {
+        if (value[i] < '0' || value[i] > '9')
+            return false;
+    }
+
+    size_t clientMaxBodySize;
+    std::istringstream iss(value);
+
+    if (!(iss >> clientMaxBodySize) || !iss.eof())
+        return false;
+
+    server.clientMaxBodySize = clientMaxBodySize;
+    return true;
+}
+
+static bool isConfigKey(const std::string& value)
+{
+    if (value == "--//SERVER_BEGIN//--" || value == "listen" || value == "client_max_body_size"
+            || value == "root" || value == "location" || value == "autoindex"
+            || value == "index" || value == "methods" || value == "--//SERVER_END//--")
         return true;
 
     return false;
 }
 
-bool parseRoot(const std::string& value, ServerConfig& server)
+static bool parseRoot(const std::string& value, ServerConfig& server)
 {
     if (value.empty() || isConfigKey(value))
         return false;
@@ -163,7 +184,7 @@ bool parseRoot(const std::string& value, ServerConfig& server)
     return true;
 }
 
-bool parseAutoindex(const std::string& value, ServerConfig& server)
+static bool parseAutoindex(const std::string& value, ServerConfig& server)
 {
     if (server.locations.empty())
         return false;
@@ -178,7 +199,7 @@ bool parseAutoindex(const std::string& value, ServerConfig& server)
     return true;
 }
 
-bool parseIndex(const std::string& value, ServerConfig& server)
+static bool parseIndex(const std::string& value, ServerConfig& server)
 {
     if (value.empty() || isConfigKey(value))
         return false;
@@ -199,7 +220,7 @@ bool isValidMethod(const std::string& value)
     return false;
 }
 
-bool parseMethods(const std::vector<std::string>& fileContent, size_t& i, ServerConfig& server)
+static bool parseMethods(const std::vector<std::string>& fileContent, size_t& i, ServerConfig& server)
 {
     if (server.locations.empty())
         return false;
@@ -256,6 +277,19 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
             if (!parseListen(fileContent[i + 1], server))
             {
                 std::cerr << "Error: Invalid listen value\n";
+                return false;
+            }
+
+            i++;
+        }
+        else if (inServer && fileContent[i] == "client_max_body_size")
+        {
+            if (i + 1 >= fileContent.size())
+                return false;
+
+            if (!parseClientMaxBodySize(fileContent[i + 1], server))
+            {
+                std::cerr << "Error: Invalid client_max_body_size value\n";
                 return false;
             }
 

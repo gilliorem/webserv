@@ -34,11 +34,12 @@ struct ServerConfig
 {
     std::string addr;
     int port;
+    size_t clientMaxBodySize;
     // One server can contain multiple locations
     std::vector<LocationConfig> locations;
 
     // Default values if omitted in config
-    ServerConfig(): addr("localhost"), port(8080)
+    ServerConfig(): addr("localhost"), port(8080), clientMaxBodySize(1024 * 1024)
     {
     }
 };

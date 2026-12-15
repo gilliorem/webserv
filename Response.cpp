@@ -19,6 +19,10 @@ std::string Response::getStatusText() const
         return "Not Found";
     if (this->statusCode == 405)
         return "Method Not Allowed";
+    if (this->statusCode == 409)
+        return "Conflict";
+    if (this->statusCode == 413)
+        return "Content Too Large";
     if (this->statusCode == 500)
         return "Internal Server Error";
     if (this->statusCode == 501)
