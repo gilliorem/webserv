@@ -1,11 +1,11 @@
 #include <sys/stat.h>   // stat, S_ISDIR, S_ISREG
 #include <cstdio>       // std::remove
+#include <sstream>	    // std::stringstream
 #include <dirent.h>     // opendir, readdir, closedir
 #include <sys/types.h>
 #include <sys/uio.h>
 #include <fstream>      // std::ifstream
 #include <vector>
-#include <sstream>	    // std::stringstream
 #include <string>
 #include <iostream>
 #include <sys/socket.h>
@@ -25,6 +25,7 @@ class Server
         int serverFd;
         int port;
         size_t clientMaxBodySize;
+        std::map<int, std::string> errorPages;
         std::vector<LocationConfig> locations;
 
         Server(const ServerConfig& config); 
@@ -43,12 +44,13 @@ class Server
 
         const LocationConfig* findLocation(const std::string& path) const;
         std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
+        Response createErrorResponse(int statusCode) const;
         Response handleGet(const Request& request, const LocationConfig& location) const;
         Response handlePost(const Request& request, const LocationConfig& location) const;
         Response handleDelete(const Request& request, const LocationConfig& location) const;
 };
 
-Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), clientMaxBodySize(config.clientMaxBodySize), locations(config.locations)
+Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), clientMaxBodySize(config.clientMaxBodySize), errorPages(config.errorPages), locations(config.locations)
 {
 }
 
@@ -166,6 +168,7 @@ bool generateDirectoryList(const std::string& path, std::string& content)
 
     std::stringstream html;
 
+    html << "<!DOCTYPE html>";
     html << "<html>";
     html << "<body>";
     html << "<h1>Directory List</h1>";
@@ -233,6 +236,57 @@ std::string getContentType(const std::string& path)
     return "application/octet-stream";
 }
 
+Response Server::createErrorResponse(int statusCode) const
+{
+    Response response(statusCode, "");
+
+    std::map<int, std::string>::const_iterator it;
+
+    it = this->errorPages.find(statusCode);
+
+    if (it != this->errorPages.end())
+    {
+        struct stat fileInfo;
+
+        if (stat(it->second.c_str(), &fileInfo) == 0 && S_ISREG(fileInfo.st_mode))
+        {
+            std::ifstream file(it->second.c_str(), std::ios::binary);
+
+            if (file.is_open())
+            {
+                std::stringstream buffer;
+                buffer << file.rdbuf();
+
+                if (!file.bad())
+                {
+                    response.body = buffer.str();
+                    response.headers["Content-Type"] = "text/html";
+                    return response;
+                }
+            }
+        }
+    }
+
+    std::stringstream html;
+
+    html << "<!DOCTYPE html>";
+    html << "<html>";
+    html << "<head>";
+    html << "<title>" << statusCode << " " << response.getStatusText() << "</title>";
+    html << "</head>";
+    html << "<body>";
+    html << "<h1>" << statusCode << " " << response.getStatusText() << "</h1>";
+    html << "<hr>";
+    html << "<p>webserv</p>";
+    html << "</body>";
+    html << "</html>";
+
+    response.body = html.str();
+    response.headers["Content-Type"] = "text/html";
+
+    return response;
+}
+
 Response Server::handleGet(const Request& request, const LocationConfig& location) const
 {
     // Build the filesystem path
@@ -244,11 +298,7 @@ Response Server::handleGet(const Request& request, const LocationConfig& locatio
 
     // stat() retrives data about a file or directory and stores it in a struct stat
     if (stat(filePath.c_str(), &fileInfo) != 0)
-    {
-        Response response(404, "Not Found");
-        response.headers["Content-Type"] = "text/plain";
-        return response;
-    }
+        return createErrorResponse(404);
     
     // Handle directories and index files
     if (S_ISDIR(fileInfo.st_mode))
@@ -273,34 +323,20 @@ Response Server::handleGet(const Request& request, const LocationConfig& locatio
                 response.headers["Content-Type"] = "text/html";
                 return response;
             }
-            Response response(403, "Forbidden");
-            response.headers["Content-Type"] = "text/plain";
-            return response;
+            return createErrorResponse(403);
         }
         else
-        {
-            Response response(403, "Forbidden");
-            response.headers["Content-Type"] = "text/plain";
-            return response;
-        }
+            return createErrorResponse(403);
     }
     else if (!S_ISREG(fileInfo.st_mode))
-    {
-        Response response(403, "Forbidden");
-        response.headers["Content-Type"] = "text/plain";
-        return response;
-    }
+        return createErrorResponse(403);
 
     // Read static files and determine Content-Type
     // Use binary mode for all file types: .txt, .html, .css, .png, .jpg, .pdf, JavaScript
     std::ifstream file(filePath.c_str(), std::ios::binary);
 
     if (!file.is_open())
-    {
-        Response response(403, "Forbidden");
-        response.headers["Content-Type"] = "text/plain";
-        return response;
-    }
+        return createErrorResponse(403);
 
     // Read the file buffer directly into a stringstream
     std::stringstream buffer;
@@ -308,11 +344,7 @@ Response Server::handleGet(const Request& request, const LocationConfig& locatio
     
     // Has the stream encountered a serious error?
     if (file.bad())
-    {
-        Response response(500, "Internal Server Error");
-        response.headers["Content-Type"] = "text/plain";
-        return response;
-    }
+        return createErrorResponse(500);
     
     Response response(200, buffer.str());
     response.headers["Content-Type"] = getContentType(filePath);
@@ -334,23 +366,15 @@ Response Server::handlePost(const Request& request, const LocationConfig& locati
 
     struct stat parentInfo;
 
-    if (stat(parentPath.c_str() ,&parentInfo) != 0 || !S_ISDIR(parentInfo.st_mode))
-    {
-        Response response(404, "Not Found");
-        response.headers["Content-Type"] = "text/plain";
-        return response;
-    }
+    if (stat(parentPath.c_str(), &parentInfo) != 0 || !S_ISDIR(parentInfo.st_mode))
+        return createErrorResponse(404);
 
     // Reject existing destinations
     struct stat fileInfo;
 
     // stat() retrives data about a file or directory and stores it in a struct stat
     if (stat(filePath.c_str(), &fileInfo) == 0)
-    {
-        Response response(409, "Conflict");
-        response.headers["Content-Type"] = "text/plain";
-        return response;
-    }
+        return createErrorResponse(409);
 
     // Validate Content-Length and request completeness
     // Enforce maximum body size
@@ -373,28 +397,16 @@ Response Server::handleDelete(const Request& request, const LocationConfig& loca
 
     // stat() retrives data about a file or directory and stores it in a struct stat
     if (stat(filePath.c_str(), &fileInfo) != 0)
-    {
-        Response response(404, "Not Found");
-        response.headers["Content-Type"] = "text/plain";
-        return response;
-    }
+        return createErrorResponse(404);
     
     // Reject directories and unsupported file types
     if (!S_ISREG(fileInfo.st_mode))
-    {
-        Response response(403, "Forbidden");
-        response.headers["Content-Type"] = "text/plain";
-        return response;
-    }
+        return createErrorResponse(403);
 
     // Delete the file using std::remove()
     // Handle deletion errors
     if (std::remove(filePath.c_str()) != 0)
-    {
-        Response response(500, "Internal Server Error");
-        response.headers["Content-Type"] = "text/plain";
-        return response;
-    }
+        return createErrorResponse(500);
 
     // 204 No Content: Successfully deleted, without a response body
     return Response(204, "");
@@ -448,9 +460,8 @@ void Server::run()
 
         if (parseStatus != 0)
         {
-            Response response(parseStatus, "");
+            Response response = createErrorResponse(parseStatus);
             std::string message = response.generate();
-
             write(clientFd, message.c_str(), message.size());
             close(clientFd);
             continue;
@@ -461,9 +472,7 @@ void Server::run()
 
         if (location == NULL)
         {
-            Response response(404, "Not Found");
-            response.headers["Content-Type"] = "text/plain";
-
+            Response response = createErrorResponse(404);
             std::string message = response.generate();
             write(clientFd, message.c_str(), message.size());
             close(clientFd);
@@ -472,17 +481,15 @@ void Server::run()
 
         if (!isAllowedMethod(request.method, *location))
         {
-            Response response(405, "Method Not Allowed");
-            response.headers["Content-Type"] = "text/plain";
+            Response response = createErrorResponse(405);
             response.headers["Allow"] = buildAllowHeader(*location);
-
             std::string message = response.generate();
             write(clientFd, message.c_str(), message.size());
             close(clientFd);
             continue;
         }
 
-        Response response(501, "Not Implemented");
+        Response response = createErrorResponse(501);
         
         if (request.method == "GET")
             response = handleGet(request, *location);

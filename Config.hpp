@@ -3,18 +3,7 @@
 
 #include <string>
 #include <vector>
-
-/*
-enum ConfigError
-{
-    ERR_EMPTY_CONFIG,
-    ERR_MISSING_SERVER_BLOCK,
-    ERR_UNCLOSED_BRACE,
-    ERR_UNKNOWN_DIRECTIVE,
-    ERR_INVALID_PORT,
-    ERR_MISSING_SEMICOLON
-};
-*/
+#include <map>
 
 struct LocationConfig
 {
@@ -35,6 +24,7 @@ struct ServerConfig
     std::string addr;
     int port;
     size_t clientMaxBodySize;
+    std::map<int, std::string> errorPages;
     // One server can contain multiple locations
     std::vector<LocationConfig> locations;
 

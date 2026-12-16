@@ -164,11 +164,40 @@ static bool parseClientMaxBodySize(const std::string& value, ServerConfig& serve
 static bool isConfigKey(const std::string& value)
 {
     if (value == "--//SERVER_BEGIN//--" || value == "listen" || value == "client_max_body_size"
-            || value == "root" || value == "location" || value == "autoindex"
-            || value == "index" || value == "methods" || value == "--//SERVER_END//--")
+            || value == "error_page" || value == "root" || value == "location"
+            || value == "autoindex" || value == "index" || value == "methods"
+            || value == "--//SERVER_END//--")
         return true;
 
     return false;
+}
+
+static bool parseErrorPage(const std::string& code, const std::string& path, ServerConfig& server)
+{
+    if (code.size() != 3)
+        return false;
+
+    for (size_t i = 0; i < code.size(); i++)
+    {
+        if (code[i] < '0' || code[i] > '9')
+            return false;
+    }
+
+    int statusCode;
+    std::istringstream iss(code);
+
+    if (!(iss >> statusCode) || !iss.eof())
+        return false;
+
+    if (statusCode < 400 || statusCode > 599)
+        return false;
+
+    if (path.empty() || isConfigKey(path))
+        return false;
+
+    server.errorPages[statusCode] = path;
+
+    return true;
 }
 
 static bool parseRoot(const std::string& value, ServerConfig& server)
@@ -294,6 +323,19 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
             }
 
             i++;
+        }
+        else if (inServer && fileContent[i] == "error_page")
+        {
+            if (i + 2 >= fileContent.size())
+                return false;
+
+            if (!parseErrorPage(fileContent[i + 1], fileContent[i + 2], server))
+            {
+                std::cerr << "Error: Invalid error_page value\n";
+                return false;
+            }
+
+            i = i + 2;
         }
         else if (inServer && fileContent[i] == "location")
         {
