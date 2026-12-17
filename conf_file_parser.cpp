@@ -164,9 +164,9 @@ static bool parseClientMaxBodySize(const std::string& value, ServerConfig& serve
 static bool isConfigKey(const std::string& value)
 {
     if (value == "--//SERVER_BEGIN//--" || value == "listen" || value == "client_max_body_size"
-            || value == "error_page" || value == "root" || value == "location"
-            || value == "autoindex" || value == "index" || value == "return"
-            || value == "methods" || value == "--//SERVER_END//--")
+            || value == "error_page" || value == "root" || value == "upload_store"
+            || value == "location" || value == "autoindex" || value == "index"
+            || value == "return" || value == "methods" || value == "--//SERVER_END//--")
         return true;
 
     return false;
@@ -209,6 +209,19 @@ static bool parseRoot(const std::string& value, ServerConfig& server)
         return false;
 
     server.locations.back().root = value;
+
+    return true;
+}
+
+static bool parseUploadStore(const std::string& value, ServerConfig& server)
+{
+    if (value.empty() || isConfigKey(value))
+        return false;
+
+    if (server.locations.empty())
+        return false;
+
+    server.locations.back().uploadStore = value;
 
     return true;
 }
@@ -382,6 +395,19 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
             if (!parseRoot(fileContent[i + 1], server))
             {
                 std::cerr << "Error: Invalid root value\n";
+                return false;
+            }
+
+            i++;
+        }
+        else if (inServer && fileContent[i] == "upload_store")
+        {
+            if (i + 1 >= fileContent.size())
+                return false;
+
+            if (!parseUploadStore(fileContent[i + 1], server))
+            {
+                std::cerr << "Error: Invalid upload_store value\n";
                 return false;
             }
 

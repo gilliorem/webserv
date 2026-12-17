@@ -13,9 +13,10 @@ struct LocationConfig
     std::string index;
     int returnCode;
     std::string returnTarget;
+    std::string uploadStore;
     std::vector<std::string> methods;
 
-    LocationConfig(): path("/"), root("."), autoindex(false), index("index.html"), returnCode(0), returnTarget("")
+    LocationConfig(): path("/"), root("."), autoindex(false), index("index.html"), returnCode(0), returnTarget(""), uploadStore("")
     {
         methods.push_back("GET");
     }

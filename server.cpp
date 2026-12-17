@@ -44,6 +44,7 @@ class Server
 
         const LocationConfig* findLocation(const std::string& path) const;
         std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
+        std::string buildUploadPath(const std::string& path, const LocationConfig& location) const;
         Response createErrorResponse(int statusCode) const;
         Response createRedirectResponse(const LocationConfig& location) const;
         Response handleGet(const Request& request, const LocationConfig& location) const;
@@ -150,6 +151,23 @@ std::string Server::buildFilePath(const std::string& path, const LocationConfig&
         relativePath.erase(0, 1);
 
     return locationRoot + relativePath;
+}
+
+std::string Server::buildUploadPath(const std::string& path, const LocationConfig& location) const
+{
+    if (location.uploadStore.empty())
+        return "";
+
+    std::string relativePath = path.substr(location.path.size());
+    std::string uploadStore = location.uploadStore;
+
+    if (uploadStore[uploadStore.size() - 1] != '/')
+        uploadStore += "/";
+
+    if (!relativePath.empty() && relativePath[0] == '/')
+        relativePath.erase(0, 1);
+
+    return uploadStore + relativePath;
 }
 
 bool generateDirectoryList(const std::string& path, std::string& content)
@@ -362,7 +380,10 @@ Response Server::handleGet(const Request& request, const LocationConfig& locatio
 Response Server::handlePost(const Request& request, const LocationConfig& location) const
 {
     // Build the filesystem path
-    std::string filePath = buildFilePath(request.path, location);
+    std::string filePath = buildUploadPath(request.path, location);
+
+    if (filePath.empty())
+        return createErrorResponse(403);
 
     std::cout << "POST file path: " << filePath << std::endl;
     std::cout << "Body size: " << request.body.size() << std::endl;
@@ -390,7 +411,7 @@ Response Server::handlePost(const Request& request, const LocationConfig& locati
     // Handle existing files and write errors
     // 201 Created
 
-    return Response(501, "Not Implemented");
+    return createErrorResponse(501);
 }
 
 Response Server::handleDelete(const Request& request, const LocationConfig& location) const
