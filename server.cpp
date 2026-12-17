@@ -45,6 +45,7 @@ class Server
         const LocationConfig* findLocation(const std::string& path) const;
         std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
         Response createErrorResponse(int statusCode) const;
+        Response createRedirectResponse(const LocationConfig& location) const;
         Response handleGet(const Request& request, const LocationConfig& location) const;
         Response handlePost(const Request& request, const LocationConfig& location) const;
         Response handleDelete(const Request& request, const LocationConfig& location) const;
@@ -287,6 +288,13 @@ Response Server::createErrorResponse(int statusCode) const
     return response;
 }
 
+Response Server::createRedirectResponse(const LocationConfig& location) const
+{
+    Response response(location.returnCode, "");
+    response.headers["Location"] = location.returnTarget;
+    return response;
+}
+
 Response Server::handleGet(const Request& request, const LocationConfig& location) const
 {
     // Build the filesystem path
@@ -490,8 +498,10 @@ void Server::run()
         }
 
         Response response = createErrorResponse(501);
-        
-        if (request.method == "GET")
+
+        if (location->returnCode != 0)
+            response = createRedirectResponse(*location);
+        else if (request.method == "GET")
             response = handleGet(request, *location);
         else if (request.method == "POST")
             response = handlePost(request, *location);

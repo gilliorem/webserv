@@ -165,8 +165,8 @@ static bool isConfigKey(const std::string& value)
 {
     if (value == "--//SERVER_BEGIN//--" || value == "listen" || value == "client_max_body_size"
             || value == "error_page" || value == "root" || value == "location"
-            || value == "autoindex" || value == "index" || value == "methods"
-            || value == "--//SERVER_END//--")
+            || value == "autoindex" || value == "index" || value == "return"
+            || value == "methods" || value == "--//SERVER_END//--")
         return true;
 
     return false;
@@ -269,6 +269,30 @@ static bool parseMethods(const std::vector<std::string>& fileContent, size_t& i,
         return false;
 
     server.locations.back().methods = methods;
+
+    return true;
+}
+
+static bool parseReturn(const std::string& code, const std::string& target, ServerConfig& server)
+{
+    if (server.locations.empty())
+        return false;
+
+    int statusCode;
+
+    // 301 Moved Permanently, 302 Found
+    if (code == "301")
+        statusCode = 301;
+    else if (code == "302")
+        statusCode = 302;
+    else
+        return false;
+
+    if (target.empty() || isConfigKey(target))
+        return false;
+
+    server.locations.back().returnCode = statusCode;
+    server.locations.back().returnTarget = target;
 
     return true;
 }
@@ -388,6 +412,19 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
             }
 
             i++;
+        }
+        else if (inServer && fileContent[i] == "return")
+        {
+            if (i + 2 >= fileContent.size())
+                return false;
+
+            if (!parseReturn(fileContent[i + 1], fileContent[i + 2], server))
+            {
+                std::cerr << "Error: Invalid return value\n";
+                return false;
+            }
+
+            i = i + 2;
         }
         else if (inServer && fileContent[i] == "methods")
         {

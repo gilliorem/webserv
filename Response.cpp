@@ -11,6 +11,10 @@ std::string Response::getStatusText() const
         return "OK";
     if (this->statusCode == 204)
         return "No Content";
+    if (this->statusCode == 301)
+        return "Moved Permanently";
+    if (this->statusCode == 302)
+        return "Found";
     if (this->statusCode == 400)
         return "Bad Request";
     if (this->statusCode == 403)

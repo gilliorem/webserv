@@ -11,9 +11,11 @@ struct LocationConfig
     std::string root;
     bool autoindex;
     std::string index;
+    int returnCode;
+    std::string returnTarget;
     std::vector<std::string> methods;
 
-    LocationConfig(): path("/"), root("."), autoindex(false), index("index.html")
+    LocationConfig(): path("/"), root("."), autoindex(false), index("index.html"), returnCode(0), returnTarget("")
     {
         methods.push_back("GET");
     }
