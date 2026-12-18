@@ -484,8 +484,10 @@ void Server::run()
 		}
 
         // Read requests
+        std::string requestBuffer;
+
 		char buffer[1024]; 
-		ssize_t bytes_read = read(clientFd, buffer, sizeof(buffer) - 1); // read request 
+		ssize_t bytes_read = read(clientFd, buffer, sizeof(buffer));
 
 		if (bytes_read == -1)
 		{
@@ -501,14 +503,15 @@ void Server::run()
 		}
 		else
 		{
-			buffer[bytes_read] = '\0';
-			std::cout << "Request:\n" << buffer << std::endl;
-			std::cout << "End of request\n";
+            requestBuffer.append(buffer, bytes_read);
+
+			std::cout << "Received bytes: " << bytes_read << std::endl;
+			std::cout << "Total bytes: " << requestBuffer.size() << std::endl;
 		}
 
 		// Parse and validate request
 		Request request;
-        int parseStatus = request.parse(std::string(buffer, bytes_read), this->clientMaxBodySize);
+        int parseStatus = request.parse(requestBuffer, this->clientMaxBodySize);
 
         if (parseStatus == -1)
         {

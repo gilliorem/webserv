@@ -65,8 +65,17 @@ bool Request::parseContentLength(const std::string& value, size_t& length) const
 
 int Request::parse(const std::string& buffer, size_t clientMaxBodySize)
 {
+    // Reset request data before parsing
+    this->firstLine.clear();
+    this->method.clear();
+    this->path.clear();
+    this->version.clear();
+    this->headers.clear();
+    this->body.clear();
+
     std::string::size_type pos = buffer.find("\r\n\r\n");
 
+    // Incomplete request
     if (pos == std::string::npos)
         return -1;
 
