@@ -68,7 +68,7 @@ int Request::parse(const std::string& buffer, size_t clientMaxBodySize)
     std::string::size_type pos = buffer.find("\r\n\r\n");
 
     if (pos == std::string::npos)
-        return 400;
+        return -1;
 
     std::string header = buffer.substr(0, pos);
     std::string body = buffer.substr(pos + 4);

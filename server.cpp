@@ -2,6 +2,7 @@
 #include <cstdio>       // std::remove
 #include <sstream>	    // std::stringstream
 #include <dirent.h>     // opendir, readdir, closedir
+#include <fcntl.h>      // open, O_WRONLY, O_CREAT, O_EXCL
 #include <sys/types.h>
 #include <sys/uio.h>
 #include <fstream>      // std::ifstream
@@ -385,6 +386,9 @@ Response Server::handlePost(const Request& request, const LocationConfig& locati
     if (filePath.empty())
         return createErrorResponse(403);
 
+    if (filePath[filePath.size() - 1] == '/')
+        return createErrorResponse(400);
+
     std::cout << "POST file path: " << filePath << std::endl;
     std::cout << "Body size: " << request.body.size() << std::endl;
 
@@ -405,13 +409,39 @@ Response Server::handlePost(const Request& request, const LocationConfig& locati
     if (stat(filePath.c_str(), &fileInfo) == 0)
         return createErrorResponse(409);
 
-    // Validate Content-Length and request completeness
-    // Enforce maximum body size
-    // Write the request body using std::ofstream
-    // Handle existing files and write errors
-    // 201 Created
+    // Write the request body
+    // O_WRONLY: Open for writing only
+    // O_CREAT: Create the file if it does not exist
+    // O_EXCL: Fail if the file already exists, when combined with O_CREAT
+    int fd = open(filePath.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0644);
 
-    return createErrorResponse(501);
+    if (fd == -1)
+        return createErrorResponse(500);
+
+    size_t totalWritten = 0;
+
+    while (totalWritten < request.body.size())
+    {
+        ssize_t bytesWritten = write(fd, request.body.c_str() + totalWritten, request.body.size() - totalWritten);
+
+        if (bytesWritten <= 0)
+        {
+            close(fd);
+            std::remove(filePath.c_str());
+            return createErrorResponse(500);
+        }
+
+        totalWritten += bytesWritten;
+    }
+
+    if (close(fd) == -1)
+    {
+        std::remove(filePath.c_str());
+        return createErrorResponse(500);
+    }
+
+    // 201 Created
+    return Response(201, "");
 }
 
 Response Server::handleDelete(const Request& request, const LocationConfig& location) const

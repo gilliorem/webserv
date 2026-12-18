@@ -9,6 +9,8 @@ std::string Response::getStatusText() const
 {
     if (this->statusCode == 200)
         return "OK";
+    if (this->statusCode == 201)
+        return "Created";
     if (this->statusCode == 204)
         return "No Content";
     if (this->statusCode == 301)
