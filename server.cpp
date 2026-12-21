@@ -44,6 +44,7 @@ class Server
         Server& operator=(const Server&);
 
         const LocationConfig* findLocation(const std::string& path) const;
+        std::string findCgiHandler(const std::string& path, const LocationConfig& location) const;
         std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
         std::string buildUploadPath(const std::string& path, const LocationConfig& location) const;
         Response createErrorResponse(int statusCode) const;
@@ -112,6 +113,25 @@ const LocationConfig* Server::findLocation(const std::string& path) const
     }
 
     return best;
+}
+
+std::string Server::findCgiHandler(const std::string& path, const LocationConfig& location) const
+{
+    std::string::size_type pos = path.rfind('.');
+
+    if (pos == std::string::npos)
+        return "";
+
+    std::string extension = path.substr(pos);
+
+    std::map<std::string, std::string>::const_iterator it;
+
+    it = location.cgiHandlers.find(extension);
+
+    if (it == location.cgiHandlers.end())
+        return "";
+
+    return it->second;
 }
 
 bool Server::isAllowedMethod(const std::string& method, const LocationConfig& location) const

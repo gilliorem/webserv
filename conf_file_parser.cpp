@@ -4,65 +4,14 @@
 #include <vector>
 #include <string>
 #include "Config.hpp"
-//#include <cstdio>
-//#include <map>
-//#include "utils.hpp"
 
-/* the config class is responsible for parsing the config file:
+/* Config class is responsible for parsing the config file:
  * it will make sure the file exist with all the required information 
  * it will save those info in the `fileContent` vector that will later been use to construct a Request */
 /* the `fileContent` will save a list of mapped information such as
  * listen port {key value} 
  * 
  */
-
-// In C++98, >> can be interpreted as the right-shift operator
-/*
-std::vector<std::map<std::string, std::string> > parseConfigLine(const std::string &filePath)
-{
-	std::vector<std::map<std::string, std::string> > linesKeyValue;
-	std::string line;
-	std::ifstream file(filePath.c_str());
-	std::map<std::string, std::string> keyValue;
-
-    while (std::getline(file, line, '\n'))
-	{
-		if (line.length() > 1)
-		{
-			std::vector<std::string> lineContent = split(line, " ");
-			if (lineContent.size() > 1)
-				keyValue[lineContent[0]] = lineContent[1];
-		}
-	}
-
-	linesKeyValue.push_back(keyValue);
-
-	return linesKeyValue;
-}
-
-bool isWord(std::vector<std::string> &fileContent, const std::string& word)
-{
-	for (std::vector<std::string>::iterator it = fileContent.begin(); it != fileContent.end(); it++)
-	{
-		if (*it == word)
-			return true;
-	}
-	return false;
-}
-
-template<typename T>
-class Expected
-{
-	private:
-		std::string _message;
-		T _value;
-		bool _hasValue;
-		Expected(){}
-	public:
-		
-
-};
-*/
 
 bool checkServerBlocks(const std::vector<std::string>& fileContent)
 {
@@ -164,9 +113,10 @@ static bool parseClientMaxBodySize(const std::string& value, ServerConfig& serve
 static bool isConfigKey(const std::string& value)
 {
     if (value == "--//SERVER_BEGIN//--" || value == "listen" || value == "client_max_body_size"
-            || value == "error_page" || value == "root" || value == "upload_store"
-            || value == "location" || value == "autoindex" || value == "index"
-            || value == "return" || value == "methods" || value == "--//SERVER_END//--")
+            || value == "error_page" || value == "location" || value == "root"
+            || value == "upload_store" || value == "index" || value == "autoindex"
+            || value == "return" || value == "cgi" || value == "methods"
+            || value == "--//SERVER_END//--")
         return true;
 
     return false;
@@ -252,6 +202,20 @@ static bool parseIndex(const std::string& value, ServerConfig& server)
     server.locations.back().index = value;
 
     return true;
+}
+
+static bool parseCgi(const std::string& extension, const std::string& interpreter, ServerConfig& server)
+{
+    if (extension.empty() || extension[0] != '.' || interpreter.empty() || interpreter[0] != '/' || isConfigKey(interpreter))
+        return false;
+
+    if (server.locations.empty())
+        return false;
+
+    server.locations.back().cgiHandlers[extension] = interpreter;
+
+    return true;
+
 }
 
 bool isValidMethod(const std::string& value)
@@ -452,6 +416,19 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
 
             i = i + 2;
         }
+        else if (inServer && fileContent[i] == "cgi")
+        {
+            if (i + 2 >= fileContent.size())
+                return false;
+
+            if (!parseCgi(fileContent[i + 1], fileContent[i + 2], server))
+            {
+                std::cerr << "Error: Invalid CGI value\n";
+                return false;
+            }
+
+            i = i + 2;
+        }
         else if (inServer && fileContent[i] == "methods")
         {
             if (!parseMethods(fileContent, i, server))
@@ -472,45 +449,6 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
 
 bool parser(const std::string& filePath, Config& conf)
 {
-    /*
-	Expected <std::string>expectedConfig(config);
-	bool error = false;
-
-	// PARTS
-	std::string serverBeg = "--//SERVER_BEGIN//--";
-	std::string serverEnd = "--//SERVER_END//--";
-
-	int parts = 2;
-	std::vector<std::string>partWords;
-	partWords.push_back(serverBeg);
-	partWords.push_back(serverEnd);
-
-	// GENERAL VARS
-	int mainVars = 3;
-	std::string error_page = "error_404";
-
-	std::string macPath = "/Users/regilliot/code/forty_two/webserv/www/";
-	std::string linuxPath = "/home/regillio/Desktop/webserv/www/";
-	std::string errorPagePath = linuxPath + "errorPage/";
-
-	// SERVER VARS
-	int serverVars = 2;
-
-	// KEYS
-	std::string location = "location";
-	std::string localhost = "localhost";
-
-	// VALUES
-	std::string port;
-	std::string locationPath = "";
-
-	#ifndef MAC
-		errorPagePath = macPath + "errorPage/";
-	#endif
-
-	errorPagePath = linuxPath + "errorPage/";
-	*/
-
     std::vector<std::string> fileContent;
 	std::string fileWord;
 	std::ifstream file(filePath.c_str());
@@ -532,35 +470,7 @@ bool parser(const std::string& filePath, Config& conf)
         return false;
 
     return true;
-	//return Expected<T>(config);
 }
-
-/*
-void printParsedFile(std::vector<std::map<std::string, std::string> > &linesKeyValue)
-{
-	for (std::vector<std::map<std::string, std::string> >::iterator it = linesKeyValue.begin(); it != linesKeyValue.end(); it++)
-	{
-		for (std::map <std::string, std::string>::iterator mapIt = (*it).begin(); mapIt != (*it).end(); mapIt++)
-		{
-			std::cout << "key:" << mapIt->first << "|value:" << mapIt->second << std::endl;
-		}
-	}
-}
-
-std::string getValue(std::vector<std::map<std::string, std::string> > &linesKeyValue, const std::string &key)
-{
-	for (std::vector<std::map<std::string, std::string> >::iterator it = linesKeyValue.begin(); it != linesKeyValue.end(); it++)
-	{
-		for (std::map <std::string, std::string>::iterator mapIt = (*it).begin(); mapIt != (*it).end(); mapIt++)
-		{
-			if (mapIt->first == key)
-				return mapIt->second;
-		}
-	}
-	//return defaultValue(key);
-	return "default";
-}
-*/
 
 /*
 int main(int argc, char** argv)
