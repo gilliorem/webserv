@@ -14,6 +14,7 @@ struct LocationConfig
     int returnCode;
     std::string returnTarget;
     std::string uploadStore;
+    std::map<std::string, std::string> cgiHandlers;
     std::vector<std::string> methods;
 
     LocationConfig(): path("/"), root("."), autoindex(false), index("index.html"), returnCode(0), returnTarget(""), uploadStore("")
