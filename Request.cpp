@@ -69,6 +69,7 @@ int Request::parse(const std::string& buffer, size_t clientMaxBodySize)
     this->firstLine.clear();
     this->method.clear();
     this->path.clear();
+    this->queryString.clear();
     this->version.clear();
     this->headers.clear();
     this->body.clear();
@@ -98,9 +99,20 @@ int Request::parse(const std::string& buffer, size_t clientMaxBodySize)
         return 501;
     this->method = this->firstLine[0];
 
-    if (!checkPath(this->firstLine[1]))
+    // /cgi-bin/hello.py?name=Remi&age=28
+    std::string target = this->firstLine[1];
+    std::string::size_type queryPos = target.find('?');
+
+    if (queryPos == std::string::npos)
+        this->path = target;
+    else
+    {
+        this->path = target.substr(0, queryPos);
+        this->queryString = target.substr(queryPos + 1);
+    }
+
+    if (!checkPath(this->path))
         return 400;
-    this->path = this->firstLine[1];
 
     if (!checkVersion(this->firstLine[2]))
         return 505;

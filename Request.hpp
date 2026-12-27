@@ -16,6 +16,7 @@ class Request
 		std::vector<std::string> firstLine;
 		std::string method;
 		std::string path;
+        std::string queryString;
 		std::string version;
         std::map<std::string, std::string> headers;
         std::string body;

@@ -40,8 +40,8 @@ class Server
 
     private:
         // Prevent copying an object that owns a socket
-        Server(const Server&);
-        Server& operator=(const Server&);
+        Server(const Server& other);
+        Server& operator=(const Server& other);
 
         const LocationConfig* findLocation(const std::string& path) const;
         std::string findCgiHandler(const std::string& path, const LocationConfig& location) const;
