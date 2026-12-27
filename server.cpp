@@ -1,3 +1,4 @@
+#include <netdb.h>
 #include <sys/stat.h>   // stat, S_ISDIR, S_ISREG
 #include <cstdio>       // std::remove
 #include <sstream>	    // std::stringstream
@@ -30,6 +31,8 @@ class Server
         size_t clientMaxBodySize;
         std::map<int, std::string> errorPages;
         std::vector<LocationConfig> locations;
+
+	std::vector<struct pollfd> pfds;
 
         Server(const ServerConfig& config); 
         ~Server();
@@ -67,6 +70,7 @@ Server::~Server()
 }
 
 // socket -> bind -> listen
+/*
 bool Server::setup()
 {
 	//TODO: preload the socket using 'getaddrinfo'
@@ -107,6 +111,50 @@ bool Server::setup()
 	std::cout << "Listening on port:" << this->port << std::endl;
 	return true;
 }
+*/
+
+bool Server::setup()
+{
+	int yeah = 1;
+	int status;
+	struct addrinfo hints, *ai, *p;
+	
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = AF_INET;
+	hints.ai_socktype = SOCK_STREAM;
+	hints.ai_flags = AI_PASSIVE; // select the ip automatically. 
+
+	std::stringstream ss;
+	ss << this->port;
+	std::string str = ss.str();
+	status = getaddrinfo(NULL, str.c_str(), &hints, &ai);
+	if (status == -1)
+	{
+		std::cerr << gai_strerror(status) << std::endl;
+		exit(1);
+	}
+	for(p = ai; p != NULL; p = p->ai_next) 
+	{
+		this->serverFd = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
+		if (this->serverFd < 0) 
+		{ std::cerr << "error getting the listener socket\n"; continue; }
+		// Lose the pesky "address already in use" error message
+		setsockopt(this->serverFd, SOL_SOCKET, SO_REUSEADDR, &yeah, sizeof(int));
+		if (bind(this->serverFd, p->ai_addr, p->ai_addrlen) < 0) 
+		{
+			close(this->serverFd);
+			continue;
+		}
+		break;
+	}
+	if (p == NULL)
+		return false;
+	freeaddrinfo(ai);
+	if (listen(this->serverFd, 10) == -1)
+		return false;
+	return true;
+}
+
 
 const LocationConfig* Server::findLocation(const std::string& path) const
 {
@@ -509,6 +557,7 @@ Response Server::handleDelete(const Request& request, const LocationConfig& loca
 // use poll:
 // we want to change the logic by having a server that can handle multiple clients at the same time:
 // the struct poll fd comes with a fd and two shorts events and revents
+/*
 void Server::run()
 {
 	// TODO modify the event loop so it can handle multiple clients at the same type using the `poll` syscall.
@@ -561,6 +610,162 @@ void Server::run()
 	//		}
 	//	}
 		// Read requests
+		std::string requestBuffer;
+		char buffer[1024]; 
+		ssize_t bytes_read = read(clientFd, buffer, sizeof(buffer));
+		if (bytes_read == -1)
+		{
+			std::cerr << "Read error\n";
+			close(clientFd);
+			continue ;
+		}
+		else if (bytes_read == 0)
+		{
+			std::cout << "client closed connection\n";
+			close(clientFd);
+			continue;
+		}
+		else
+		{
+			requestBuffer.append(buffer, bytes_read);
+			std::cout << "Received bytes: " << bytes_read << std::endl;
+			std::cout << "Total bytes: " << requestBuffer.size() << std::endl;
+		}
+		// Parse and validate request
+		Request request;
+		int parseStatus = request.parse(requestBuffer, this->clientMaxBodySize);
+		if (parseStatus == -1)
+		{
+			std::cout << "Incomplete request\n";
+			close(clientFd);
+			continue;
+		}
+		if (parseStatus != 0)
+		{
+			Response response = createErrorResponse(parseStatus);
+			std::string message = response.generate();
+			write(clientFd, message.c_str(), message.size());
+			close(clientFd);
+			continue;
+		}
+		// Find the matching location
+		const LocationConfig* location = findLocation(request.path);
+		if (location == NULL)
+		{
+			Response response = createErrorResponse(404);
+			std::string message = response.generate();
+			write(clientFd, message.c_str(), message.size());
+			close(clientFd);
+			continue;
+		}
+		if (!isAllowedMethod(request.method, *location))
+		{
+			Response response = createErrorResponse(405);
+			response.headers["Allow"] = buildAllowHeader(*location);
+			std::string message = response.generate();
+			write(clientFd, message.c_str(), message.size());
+			close(clientFd);
+			continue;
+		}
+		Response response = createErrorResponse(501);
+		if (location->returnCode != 0)
+			response = createRedirectResponse(*location);
+		else if (request.method == "GET")
+			response = handleGet(request, *location);
+		else if (request.method == "POST")
+			response = handlePost(request, *location);
+		else if (request.method == "DELETE")
+			response = handleDelete(request, *location);
+		std::string message = response.generate();
+		write(clientFd, message.c_str(), message.size());
+		close(clientFd);
+	}
+}
+*/
+
+void Server::run()
+{
+	// TODO modify the event loop so it can handle multiple clients at the same type using the `poll` syscall.
+	// int poll(struct pollfd *fds, nfds_t nfds, int timeout);
+	//int ready;
+	//this->pfds[0].fd = this->serverFd;
+	struct pollfd serverPfd;
+	serverPfd.fd = this->serverFd;
+	this->pfds.push_back(serverPfd);
+	
+	this->pfds[0].events = POLLIN;
+	std::cout << "pollserver is waiting for connection...\n";
+
+	while (true)
+	{
+		int poll_count = poll(&this->pfds[0], this->pfds.size(), -1);
+		if (poll_count == -1)
+		{
+			std::cerr << "error: poll\n";
+			exit(1);
+		}
+		
+		// process connection
+		// int accept (int sockfd, struct sockaddr *addr, socklen_t *addrlen);
+
+		for (int i = 0; i < this->pfds.size(); i++)
+		{
+			if (this->pfds[i].revents & (POLLIN | POLLHUP))
+			{
+				if (this->pfds[i].fd == this->serverFd) // handle new connection
+				{
+					// if we are the listener: it's a new connection
+					//struct sockaddr_storage remoteaddr;
+					//socklen_t addrlen;
+					int newfd;
+					//char remoteIP[INET_ADDRSTRLEN];
+					//addrlen = sizeof remoteaddr;
+					//newfd = accept(this->serverFd, &remoteaddr, &addrlen); // for simplicity reason, we will pass NULL and NULL for accept 2 last parameters. 
+					newfd = accept(this->serverFd, NULL, NULL);	
+					if (newfd == -1)
+					{ std::cerr << "error: accept\n";  }
+					else
+					{
+						struct pollfd clientPfd;
+						clientPfd.fd = newfd;
+						this->pfds.push_back(clientPfd);
+						std::cout << "new connection !!!\n";
+					}
+				}
+			}
+			else // handle the regular client // handle client data (request/response)
+			{
+				std::string requestBuffer;
+				char buf[10]; // buffer for client data
+				ssize_t bytes_read = recv(pfds[i].fd, buf, sizeof buf, 0);
+				int sender_fd = pfds[i].fd;
+				if (bytes_read <= 0)
+				{
+					if (bytes_read == 0)
+						std::cout << "socket " << sender_fd << " hung up\n";
+					else { std::cerr << "error: recv\n"; exit(1); }
+
+					close(pfds[i].fd);
+					pfds.pop_back();
+				}
+				else
+				{
+					std::cout << "pollserver: recv from fd " << sender_fd << std::endl;
+
+					for (int j = 0; j < pfds.size(); j++)
+					{
+						int dest_fd = pfds[j].fd;
+						
+						if (dest_fd != this->serverFd && dest_fd != sender_fd)
+						{
+							if (send(dest_fd, buf, bytes_read, 0) == -1)
+							{ std::cerr << "error: send\n"; exit(1); }
+						}
+					}
+				}
+			}
+		}
+
 		std::string requestBuffer;
 		char buffer[1024]; 
 		ssize_t bytes_read = read(clientFd, buffer, sizeof(buffer));
