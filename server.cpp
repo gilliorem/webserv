@@ -8,9 +8,11 @@
 #include <fstream>      // std::ifstream
 #include <vector>
 #include <string>
+#include <cstring>
 #include <iostream>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <unistd.h>     // write, read, close
 #include <map>
 #include <cstdlib>	    // std::atoi
@@ -67,15 +69,20 @@ Server::~Server()
 // socket -> bind -> listen
 bool Server::setup()
 {
-    this->serverFd = socket(AF_INET, SOCK_STREAM, 0); // create socket
+	//TODO: preload the socket using 'getaddrinfo'
+	this->serverFd = socket(AF_INET, SOCK_STREAM, 0); // create socket
 
-    if (this->serverFd == -1)
-    {
-        std::cerr << "Socket creation failed\n";
-        return false;
-    }
+	//fcntl(this->serverFd, F_SETFL, O_NONBLOCK); // make the socket non-blocking so we can use it with poll
 
-    // int bind(int socket, const struct sockaddr *address, socklen_t address_len);
+	if (this->serverFd == -1)
+
+	{
+		int errnum = errno;
+		std::cerr << "Socket creation failed" << strerror(errnum) << std::endl;
+		return false;
+	}
+
+	// int bind(int socket, const struct sockaddr *address, socklen_t address_len);
 	struct sockaddr_in address;
 	address.sin_family = AF_INET;
 	address.sin_port = htons(this->port);
@@ -83,7 +90,11 @@ bool Server::setup()
 
 	if (bind(this->serverFd, reinterpret_cast<struct sockaddr*>(&address), sizeof(address)) == -1)
 	{
-		std::cerr << "Bind failed\n";
+		//std::cerr << "Bind failed\n";
+
+		//perror("bind");
+		int errnum = errno;
+		std::cerr << "Bind failed: " << strerror(errnum) << std::endl;
 		return false;
 	}
 
@@ -94,7 +105,7 @@ bool Server::setup()
 	}
 
 	std::cout << "Listening on port:" << this->port << std::endl;
-    return true;
+	return true;
 }
 
 const LocationConfig* Server::findLocation(const std::string& path) const
@@ -191,6 +202,7 @@ std::string Server::buildUploadPath(const std::string& path, const LocationConfi
     return uploadStore + relativePath;
 }
 
+// TODO: fix the path when click the file
 bool generateDirectoryList(const std::string& path, std::string& content)
 {
     std::cout << "Open a directory: " << path << std::endl;
@@ -210,8 +222,8 @@ bool generateDirectoryList(const std::string& path, std::string& content)
 
     html << "<!DOCTYPE html>";
     html << "<html>";
-    html << "<body>";
-    html << "<h1>Directory List</h1>";
+    html << "<body>"; // style='background: black'>";
+    html << "<h1 style=\"color: blue\">  Directory List</h1>";
     html << "<ul>";
 
     struct dirent* entry;
@@ -491,24 +503,67 @@ Response Server::handleDelete(const Request& request, const LocationConfig& loca
     return Response(204, "");
 }
 
+// the server main loop: it accepts cnnection comming: originally accept is blocking.
+// that means the program will sleep until there is a client trying to connect.
+// 
+// use poll:
+// we want to change the logic by having a server that can handle multiple clients at the same time:
+// the struct poll fd comes with a fd and two shorts events and revents
 void Server::run()
 {
+	// TODO modify the event loop so it can handle multiple clients at the same type using the `poll` syscall.
+	//std::vector<struct pollfd> pfds;
+	// int poll(struct pollfd fds[], nfds_t nfds, int timeout);
+	//struct pollfd pfds[10];
+	//int count = 0;
+	//int ready;
 	while (true)
 	{
-        // Accept client connections
-		int clientFd = accept(this->serverFd, NULL, NULL);
+		int clientFd = accept(this->serverFd, NULL, NULL); // originally 'blocking'
+		//pfds[count].fd = accept(this->serverFd, NULL, NULL);
+		//count++;
+		//pfds[count].events = POLLIN;
+
 		if (clientFd == -1)
 		{
 			std::cerr << "Accept failed\n";
-            continue;
+			continue;
 		}
-
-        // Read requests
-        std::string requestBuffer;
-
+		//std::cout << "About to poll\n";
+	//	ready = poll(pfds, 10, 3000);
+	//	if (ready == -1) 
+	//	{
+	//		perror("poll");
+	//		exit(1);
+	//	}
+	//	for (int i = 0; i < nfds; i++)
+	//	{
+	//		char buf[10];
+	//		if (pfds[i].revents != 0)
+	//		{
+	//			printf("  fd=%d; events: %s%s%s\n", pfds[i].fd,
+        //                       (pfds[i].revents & POLLIN)  ? "POLLIN "  : "",
+        //                       (pfds[i].revents & POLLHUP) ? "POLLHUP " : "",
+        //                       (pfds[i].revents & POLLERR) ? "POLLERR " : "");
+	//		}
+	//		if (pfds[j].revents & POLLIN)
+	//		{
+	//			ssize_t s = recv(pfds[i].fd, buf, sizeof(buf));
+	//			if (s == -1) { perror("recv"); exit(1); }
+	//			std::cout << "  read " << s << " bytes: " << buf << std::endl;
+	//		}
+	//		else
+	//		{
+	//			std::cout << "  closing fd " << pfds[i].fd << std::endl;
+	//			if (close(pfds[i].fd == -1))
+	//			{ perror("close"); exit(1); }
+	//			count--;
+	//		}
+	//	}
+		// Read requests
+		std::string requestBuffer;
 		char buffer[1024]; 
 		ssize_t bytes_read = read(clientFd, buffer, sizeof(buffer));
-
 		if (bytes_read == -1)
 		{
 			std::cerr << "Read error\n";
@@ -523,69 +578,59 @@ void Server::run()
 		}
 		else
 		{
-            requestBuffer.append(buffer, bytes_read);
-
+			requestBuffer.append(buffer, bytes_read);
 			std::cout << "Received bytes: " << bytes_read << std::endl;
 			std::cout << "Total bytes: " << requestBuffer.size() << std::endl;
 		}
-
 		// Parse and validate request
 		Request request;
-        int parseStatus = request.parse(requestBuffer, this->clientMaxBodySize);
-
-        if (parseStatus == -1)
-        {
-            std::cout << "Incomplete request\n";
-            close(clientFd);
-            continue;
-        }
-
-        if (parseStatus != 0)
-        {
-            Response response = createErrorResponse(parseStatus);
-            std::string message = response.generate();
-            write(clientFd, message.c_str(), message.size());
-            close(clientFd);
-            continue;
-        }
-
-        // Find the matching location
-        const LocationConfig* location = findLocation(request.path);
-
-        if (location == NULL)
-        {
-            Response response = createErrorResponse(404);
-            std::string message = response.generate();
-            write(clientFd, message.c_str(), message.size());
-            close(clientFd);
-            continue;
-        }
-
-        if (!isAllowedMethod(request.method, *location))
-        {
-            Response response = createErrorResponse(405);
-            response.headers["Allow"] = buildAllowHeader(*location);
-            std::string message = response.generate();
-            write(clientFd, message.c_str(), message.size());
-            close(clientFd);
-            continue;
-        }
-
-        Response response = createErrorResponse(501);
-
-        if (location->returnCode != 0)
-            response = createRedirectResponse(*location);
-        else if (request.method == "GET")
-            response = handleGet(request, *location);
-        else if (request.method == "POST")
-            response = handlePost(request, *location);
-        else if (request.method == "DELETE")
-            response = handleDelete(request, *location);
-            
-        std::string message = response.generate();
-        write(clientFd, message.c_str(), message.size());
-        close(clientFd);
-    }
+		int parseStatus = request.parse(requestBuffer, this->clientMaxBodySize);
+		if (parseStatus == -1)
+		{
+			std::cout << "Incomplete request\n";
+			close(clientFd);
+			continue;
+		}
+		if (parseStatus != 0)
+		{
+			Response response = createErrorResponse(parseStatus);
+			std::string message = response.generate();
+			write(clientFd, message.c_str(), message.size());
+			close(clientFd);
+			continue;
+		}
+		// Find the matching location
+		const LocationConfig* location = findLocation(request.path);
+		if (location == NULL)
+		{
+			Response response = createErrorResponse(404);
+			std::string message = response.generate();
+			write(clientFd, message.c_str(), message.size());
+			close(clientFd);
+			continue;
+		}
+		if (!isAllowedMethod(request.method, *location))
+		{
+			Response response = createErrorResponse(405);
+			response.headers["Allow"] = buildAllowHeader(*location);
+			std::string message = response.generate();
+			write(clientFd, message.c_str(), message.size());
+			close(clientFd);
+			continue;
+		}
+		Response response = createErrorResponse(501);
+		if (location->returnCode != 0)
+			response = createRedirectResponse(*location);
+		else if (request.method == "GET")
+			response = handleGet(request, *location);
+		else if (request.method == "POST")
+			response = handlePost(request, *location);
+		else if (request.method == "DELETE")
+			response = handleDelete(request, *location);
+		std::string message = response.generate();
+		write(clientFd, message.c_str(), message.size());
+		close(clientFd);
+	}
 }
 
 int main(int argc, char* argv[])
