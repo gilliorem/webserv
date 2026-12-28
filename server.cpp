@@ -136,6 +136,7 @@ bool Server::setup()
 	for(p = ai; p != NULL; p = p->ai_next) 
 	{
 		this->serverFd = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
+		fcntl(this->serverFd, F_SETFL, O_NONBLOCK);
 		if (this->serverFd < 0) 
 		{ std::cerr << "error getting the listener socket\n"; continue; }
 		// Lose the pesky "address already in use" error message
@@ -708,9 +709,9 @@ void Server::run()
 		// process connection
 		// int accept (int sockfd, struct sockaddr *addr, socklen_t *addrlen);
 
-		for (int i = 0; i < this->pfds.size(); i++)
+		for (unsigned int i = 0; i < this->pfds.size(); i++)
 		{
-			if (this->pfds[i].revents & (POLLIN | POLLHUP))
+			if (this->pfds[i].revents & (POLLIN | POLLHUP)) // POLLIN is the event telling us that there is a new connection | POLLHUP is the event telling that the connection ended
 			{
 				if (this->pfds[i].fd == this->serverFd) // handle new connection
 				{
@@ -726,115 +727,86 @@ void Server::run()
 					{ std::cerr << "error: accept\n";  }
 					else
 					{
-						struct pollfd clientPfd;
-						clientPfd.fd = newfd;
-						this->pfds.push_back(clientPfd);
-						std::cout << "new connection !!!\n";
+						struct pollfd clientPfd; // we create a new pollfd so we can push it back in our pfds vector
+						clientPfd.fd = newfd; // we assign the fd
+						this->pfds.push_back(clientPfd); // we push it back
+						this->pfds[i].fd = newfd;
+						std::cout << "new connection: on socket: " << this->pfds[i].fd << " !\n";
+						std::cout << "we have: " << this->pfds.size() - 1 << " connections\n";
+						this->pfds[i].events = POLLIN;
+						this->pfds[i].revents = 0;
 					}
 				}
-			}
-			else // handle the regular client // handle client data (request/response)
-			{
-				std::string requestBuffer;
-				char buf[10]; // buffer for client data
-				ssize_t bytes_read = recv(pfds[i].fd, buf, sizeof buf, 0);
-				int sender_fd = pfds[i].fd;
-				if (bytes_read <= 0)
+				else // handle the regular client // handle client data (request/response)
 				{
-					if (bytes_read == 0)
-						std::cout << "socket " << sender_fd << " hung up\n";
-					else { std::cerr << "error: recv\n"; exit(1); }
-
-					close(pfds[i].fd);
-					pfds.pop_back();
-				}
-				else
-				{
-					std::cout << "pollserver: recv from fd " << sender_fd << std::endl;
-
-					for (int j = 0; j < pfds.size(); j++)
+					std::cout << "handling regular client " << std::endl;
+					std::string requestBuffer;
+					char buf[2048]; // buffer for client request 
+					std::cout << "request buffer size: " << requestBuffer.length() << std::endl;
+					std::cout << "reading from socket " << pfds[i].fd << std::endl;
+					ssize_t bytes_read = recv(pfds[i].fd, buf, sizeof buf, 0); // read
+					std::cout << "Received " << bytes_read << " bytes from client\n";
+					int sender_fd = pfds[i].fd; // so we can write back to the current client (pfds[i].fd) 
+					if (bytes_read <= 0)
 					{
-						int dest_fd = pfds[j].fd;
-						
-						if (dest_fd != this->serverFd && dest_fd != sender_fd)
+						if (bytes_read == 0)
+							std::cout << "socket " << sender_fd << " hung up\n"; // we reach end of file: nothing else to read for this client.
+						else { std::cerr << "error: recv\n"; exit(1); } // bytes read is -1: there was an error with the file we are trying to read.
+
+						close(pfds[i].fd); // close the current fd
+						pfds.pop_back(); // remove the the pfd from our pfds list
+					}
+					else // we managed to read our client request
+					{
+						requestBuffer.append(buf);
+						std::string responseBuffer;
+						std::cout << "server received a request: " << "\"" << requestBuffer << "\"" <<" from client " << sender_fd << std::endl;
+
+						// parse and validate request:
+
+						Request request;
+						int parseStatus = request.parse(requestBuffer, this->clientMaxBodySize);	
+						if (parseStatus == -1)
 						{
-							if (send(dest_fd, buf, bytes_read, 0) == -1)
-							{ std::cerr << "error: send\n"; exit(1); }
+							std::cerr << "Error parsing request\n";
+							close(this->pfds[i].fd);
+							continue;
 						}
+						if (parseStatus != 0)
+						{
+							Response response = createErrorResponse(parseStatus);
+							std::string message = response.generate();
+							send(this->pfds[i].fd, message.c_str(), message.length(), 0);
+							close(this->pfds[i].fd);
+							continue;
+						}
+						const LocationConfig* location = findLocation(request.path); // why is it pointer ?
+						if (!isAllowedMethod(request.method, *location))
+						{
+							Response response = createErrorResponse(405);
+							response.headers["Allow"] = buildAllowHeader(*location); // ?
+							std::string message = response.generate();
+							send(this->pfds[i].fd, message.c_str(), message.length(), 0);
+							close(this->pfds[i].fd);
+							continue;
+						}
+						Response response = createErrorResponse(501);
+						if (location->returnCode != 0)
+							response = createRedirectResponse(*location);
+						else if (request.method == "GET")
+							response = handleGet(request, *location);
+						else if (request.method == "POST")
+							response = handlePost(request, *location);
+						else if (request.method == "DELETE")
+							response = handleDelete(request, *location);
+						std::string message = response.generate();
+						std::cout << "responding to client " << sender_fd << "..." << std::endl;
+						send(this->pfds[i].fd, message.c_str(), message.length(), 0);
+						close(this->pfds[i].fd);
 					}
 				}
 			}
 		}
-
-		std::string requestBuffer;
-		char buffer[1024]; 
-		ssize_t bytes_read = read(clientFd, buffer, sizeof(buffer));
-		if (bytes_read == -1)
-		{
-			std::cerr << "Read error\n";
-			close(clientFd);
-			continue ;
-		}
-		else if (bytes_read == 0)
-		{
-			std::cout << "client closed connection\n";
-			close(clientFd);
-			continue;
-		}
-		else
-		{
-			requestBuffer.append(buffer, bytes_read);
-			std::cout << "Received bytes: " << bytes_read << std::endl;
-			std::cout << "Total bytes: " << requestBuffer.size() << std::endl;
-		}
-		// Parse and validate request
-		Request request;
-		int parseStatus = request.parse(requestBuffer, this->clientMaxBodySize);
-		if (parseStatus == -1)
-		{
-			std::cout << "Incomplete request\n";
-			close(clientFd);
-			continue;
-		}
-		if (parseStatus != 0)
-		{
-			Response response = createErrorResponse(parseStatus);
-			std::string message = response.generate();
-			write(clientFd, message.c_str(), message.size());
-			close(clientFd);
-			continue;
-		}
-		// Find the matching location
-		const LocationConfig* location = findLocation(request.path);
-		if (location == NULL)
-		{
-			Response response = createErrorResponse(404);
-			std::string message = response.generate();
-			write(clientFd, message.c_str(), message.size());
-			close(clientFd);
-			continue;
-		}
-		if (!isAllowedMethod(request.method, *location))
-		{
-			Response response = createErrorResponse(405);
-			response.headers["Allow"] = buildAllowHeader(*location);
-			std::string message = response.generate();
-			write(clientFd, message.c_str(), message.size());
-			close(clientFd);
-			continue;
-		}
-		Response response = createErrorResponse(501);
-		if (location->returnCode != 0)
-			response = createRedirectResponse(*location);
-		else if (request.method == "GET")
-			response = handleGet(request, *location);
-		else if (request.method == "POST")
-			response = handlePost(request, *location);
-		else if (request.method == "DELETE")
-			response = handleDelete(request, *location);
-		std::string message = response.generate();
-		write(clientFd, message.c_str(), message.size());
-		close(clientFd);
 	}
 }
 
@@ -870,7 +842,9 @@ int main(int argc, char* argv[])
     if (!server.setup())
         return 1;
 
-    server.run();
+    // multi client test:
+    // curl --parallel --parallel-max 5 "http://localhost:8080/client?[1-5]"
 
+    server.run();
     return 0;
 }
