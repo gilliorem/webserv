@@ -1,9 +1,10 @@
 #include <sstream>  // std::stringstream
 #include <unistd.h> // pipe, close, dup2, execve
 #include <cstdlib>  // std::exit
+#include <fcntl.h>  // fcntl, F_SETFL, O_NONBLOCK
 #include "CGI.hpp"
 
-CGI::CGI(const std::string& interpreter, const std::string& scriptPath): _interpreter(interpreter), _scriptPath(scriptPath), _pid(-1)
+CGI::CGI(const std::string& interpreter, const std::string& scriptPath): _interpreter(interpreter), _scriptPath(scriptPath), _pid(-1), _bytesWritten(0)
 {
     _inputPipe[0] = -1;
     _inputPipe[1] = -1;
@@ -14,6 +15,21 @@ CGI::CGI(const std::string& interpreter, const std::string& scriptPath): _interp
 CGI::~CGI()
 {
     closePipes();
+}
+
+int CGI::getInputFd() const
+{
+    return _inputPipe[1];
+}
+
+int CGI::getOutputFd() const
+{
+    return _outputPipe[0];
+}
+
+const std::string& CGI::getOutput() const
+{
+    return _outputBuffer;
 }
 
 void CGI::splitScriptPath()
@@ -34,6 +50,9 @@ void CGI::splitScriptPath()
 
 void CGI::prepareEnv(const Request& request)
 {
+    _requestBody = request.body;
+    _bytesWritten = 0;
+
     _env.clear();
 
     _env["REQUEST_METHOD"] = request.method;
@@ -130,6 +149,74 @@ bool CGI::redirectChildIO()
     return true;
 }
 
+bool CGI::setNonBlocking()
+{
+    if (fcntl(_inputPipe[1], F_SETFL, O_NONBLOCK) == -1)
+        return false;
+
+    if (fcntl(_outputPipe[0], F_SETFL, O_NONBLOCK) == -1)
+        return false;
+
+    return true;
+}
+
+bool CGI::isInputComplete() const
+{
+    return _bytesWritten == _requestBody.size();
+}
+
+bool CGI::writeInput()
+{
+    if (_inputPipe[1] == -1)
+        return isInputComplete();
+
+    ssize_t bytes = write(_inputPipe[1], _requestBody.c_str() + _bytesWritten, _requestBody.size() - _bytesWritten);
+
+    if (bytes <= 0)
+    {
+        closeFd(_inputPipe[1]);
+        return false;
+    }
+
+    _bytesWritten += bytes;
+
+    if (isInputComplete())
+        closeFd(_inputPipe[1]);
+
+    return true;
+}
+
+bool CGI::isOutputComplete() const
+{
+    return _outputPipe[0] == -1;
+}
+
+bool CGI::readOutput()
+{
+    if (_outputPipe[0] == -1)
+        return true;
+
+    char buffer[4096];
+    ssize_t bytes = read(_outputPipe[0], buffer, sizeof(buffer));
+
+    if (bytes < 0)
+    {
+        closeFd(_outputPipe[0]);
+        return false;
+    }
+
+    // EOF
+    if (bytes == 0)
+    {
+        closeFd(_outputPipe[0]);
+        return true;
+    }
+
+    _outputBuffer.append(buffer, bytes);
+
+    return true;
+}
+
 bool CGI::start()
 {
     splitScriptPath();
@@ -138,6 +225,12 @@ bool CGI::start()
 
     if (!createPipes())
         return false;
+
+    if (!setNonBlocking())
+    {
+        closePipes();
+        return false;
+    }
 
     // Use fork to create a child process to execute the CGI script
     _pid = fork();
@@ -169,6 +262,9 @@ bool CGI::start()
     // Parent process pid > 0 (child's PID), continue Webserv
     closeFd(_inputPipe[0]);
     closeFd(_outputPipe[1]);
+
+    if (isInputComplete())
+        closeFd(_inputPipe[1]);
 
     return true;
 }

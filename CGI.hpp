@@ -25,6 +25,9 @@ class CGI
         // _outputPipe[1] for CGI to write CGI output
         int _outputPipe[2];
         pid_t _pid;
+        std::string _requestBody;
+        size_t _bytesWritten;
+        std::string _outputBuffer;
 
         // Prevent accidental copying
         // CGI object owns file descriptors, copying it could result in two objects trying to close the same descriptors
@@ -35,15 +38,24 @@ class CGI
         void closeFd(int& fd);
         void closePipes();
         bool redirectChildIO();
+        bool setNonBlocking();
 
     public:
         CGI(const std::string& interpreter, const std::string& scriptPath);
         ~CGI();
         
+        int getInputFd() const;
+        int getOutputFd() const;
+        const std::string& getOutput() const;
+
         void prepareEnv(const Request& request);
         void buildEnvp();
         void buildArgv();
         bool createPipes();
+        bool isInputComplete() const;
+        bool writeInput();
+        bool isOutputComplete() const;
+        bool readOutput();
         bool start();
 };
 
