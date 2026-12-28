@@ -128,7 +128,7 @@ bool Server::setup()
 	ss << this->port;
 	std::string str = ss.str();
 	status = getaddrinfo(NULL, str.c_str(), &hints, &ai);
-	if (status == -1)
+	if (status != 0)
 	{
 		std::cerr << gai_strerror(status) << std::endl;
 		exit(1);
@@ -136,6 +136,8 @@ bool Server::setup()
 	for(p = ai; p != NULL; p = p->ai_next) 
 	{
 		this->serverFd = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
+		if (this->serverFd < 0)
+		{ std::cerr << "error:socket\n"; exit(1); }
 		fcntl(this->serverFd, F_SETFL, O_NONBLOCK);
 		if (this->serverFd < 0) 
 		{ std::cerr << "error getting the listener socket\n"; continue; }
@@ -149,7 +151,7 @@ bool Server::setup()
 		break;
 	}
 	if (p == NULL)
-		return false;
+	{ freeaddrinfo(ai); return false; }
 	freeaddrinfo(ai);
 	if (listen(this->serverFd, 10) == -1)
 		return false;
@@ -684,6 +686,8 @@ void Server::run()
 }
 */
 
+// stop overwriting the listener in pfds (pfds[0].fd)
+
 void Server::run()
 {
 	// TODO modify the event loop so it can handle multiple clients at the same type using the `poll` syscall.
@@ -699,6 +703,7 @@ void Server::run()
 
 	while (true)
 	{
+		std::string requestBuffer;
 		int poll_count = poll(&this->pfds[0], this->pfds.size(), -1);
 		if (poll_count == -1)
 		{
@@ -729,18 +734,17 @@ void Server::run()
 					{
 						struct pollfd clientPfd; // we create a new pollfd so we can push it back in our pfds vector
 						clientPfd.fd = newfd; // we assign the fd
-						this->pfds.push_back(clientPfd); // we push it back
-						this->pfds[i].fd = newfd;
+						//this->pfds[i].fd = newfd;
 						std::cout << "new connection: on socket: " << this->pfds[i].fd << " !\n";
 						std::cout << "we have: " << this->pfds.size() - 1 << " connections\n";
-						this->pfds[i].events = POLLIN;
-						this->pfds[i].revents = 0;
+						clientPfd.events = POLLIN;
+						clientPfd.revents = 0;
+						this->pfds.push_back(clientPfd); // we push it back
 					}
 				}
 				else // handle the regular client // handle client data (request/response)
 				{
 					std::cout << "handling regular client " << std::endl;
-					std::string requestBuffer;
 					char buf[2048]; // buffer for client request 
 					std::cout << "request buffer size: " << requestBuffer.length() << std::endl;
 					std::cout << "reading from socket " << pfds[i].fd << std::endl;
@@ -754,11 +758,13 @@ void Server::run()
 						else { std::cerr << "error: recv\n"; exit(1); } // bytes read is -1: there was an error with the file we are trying to read.
 
 						close(pfds[i].fd); // close the current fd
-						pfds.pop_back(); // remove the the pfd from our pfds list
+						//pfds.pop_back(); // remove the the pfd from our pfds list
+						pfds.erase(pfds.begin() + i);
+
 					}
 					else // we managed to read our client request
 					{
-						requestBuffer.append(buf);
+						requestBuffer.append(buf, strlen(buf));
 						std::string responseBuffer;
 						std::cout << "server received a request: " << "\"" << requestBuffer << "\"" <<" from client " << sender_fd << std::endl;
 
@@ -770,6 +776,7 @@ void Server::run()
 						{
 							std::cerr << "Error parsing request\n";
 							close(this->pfds[i].fd);
+							pfds.erase(pfds.begin() + i);
 							continue;
 						}
 						if (parseStatus != 0)
@@ -777,7 +784,8 @@ void Server::run()
 							Response response = createErrorResponse(parseStatus);
 							std::string message = response.generate();
 							send(this->pfds[i].fd, message.c_str(), message.length(), 0);
-							close(this->pfds[i].fd);
+							//close(this->pfds[i].fd);
+							pfds.erase(pfds.begin() + i);
 							continue;
 						}
 						const LocationConfig* location = findLocation(request.path); // why is it pointer ?
@@ -787,7 +795,8 @@ void Server::run()
 							response.headers["Allow"] = buildAllowHeader(*location); // ?
 							std::string message = response.generate();
 							send(this->pfds[i].fd, message.c_str(), message.length(), 0);
-							close(this->pfds[i].fd);
+							//close(this->pfds[i].fd);
+							pfds.erase(pfds.begin() + i);
 							continue;
 						}
 						Response response = createErrorResponse(501);
@@ -802,7 +811,8 @@ void Server::run()
 						std::string message = response.generate();
 						std::cout << "responding to client " << sender_fd << "..." << std::endl;
 						send(this->pfds[i].fd, message.c_str(), message.length(), 0);
-						close(this->pfds[i].fd);
+						//close(this->pfds[i].fd);
+						pfds.erase(pfds.begin() + i);
 					}
 				}
 			}
