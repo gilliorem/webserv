@@ -1,10 +1,11 @@
-#include <sstream>  // std::stringstream
-#include <unistd.h> // pipe, close, dup2, execve
-#include <cstdlib>  // std::exit
-#include <fcntl.h>  // fcntl, F_SETFL, O_NONBLOCK
+#include <sstream>    // std::stringstream, std::istringstream
+#include <unistd.h>   // pipe, close, dup2, execve
+#include <cstdlib>    // std::exit
+#include <fcntl.h>    // fcntl, F_SETFL, O_NONBLOCK
+#include <sys/wait.h> // waitpid, WIFEXITED, WEXITSTATUS
 #include "CGI.hpp"
 
-CGI::CGI(const std::string& interpreter, const std::string& scriptPath): _interpreter(interpreter), _scriptPath(scriptPath), _pid(-1), _bytesWritten(0)
+CGI::CGI(const std::string& interpreter, const std::string& scriptPath): _interpreter(interpreter), _scriptPath(scriptPath), _pid(-1), _bytesWritten(0), _childExited(false), _exitStatus(0)
 {
     _inputPipe[0] = -1;
     _inputPipe[1] = -1;
@@ -30,6 +31,27 @@ int CGI::getOutputFd() const
 const std::string& CGI::getOutput() const
 {
     return _outputBuffer;
+}
+
+bool CGI::hasChildExited() const
+{
+    return _childExited;
+}
+
+bool CGI::hasChildSucceeded() const
+{
+    if (!_childExited)
+        return false;
+
+    // Check whether termination was normal
+    if (!WIFEXITED(_exitStatus))
+        return false;
+
+    // Extract the exit code
+    if (WEXITSTATUS(_exitStatus) != 0)
+        return false;
+
+    return true;
 }
 
 void CGI::splitScriptPath()
@@ -213,6 +235,103 @@ bool CGI::readOutput()
     }
 
     _outputBuffer.append(buffer, bytes);
+
+    return true;
+}
+
+bool CGI::splitOutput(std::string& headers, std::string& body) const
+{
+    // CRLF separator
+    std::string::size_type pos = _outputBuffer.find("\r\n\r\n");
+    size_t separatorLen = 4;
+
+    // LF separator
+    std::string::size_type lfPos = _outputBuffer.find("\n\n");
+
+    if (lfPos != std::string::npos && (pos == std::string::npos || lfPos < pos))
+    {
+        pos = lfPos;
+        separatorLen = 2;
+    }
+
+    if (pos == std::string::npos)
+        return false;
+
+    headers = _outputBuffer.substr(0, pos);
+    body = _outputBuffer.substr(pos + separatorLen);
+
+    return true;
+}
+
+bool CGI::parseHeaders(const std::string& rawHeaders, std::map<std::string, std::string>& headers, int& statusCode) const
+{
+    headers.clear();
+    statusCode = 200;
+
+    std::istringstream iss(rawHeaders);
+    std::string line;
+
+    // std::getline uses \n as default delimiter
+    while (std::getline(iss, line))
+    {
+        // Check if CGI script uses CRLF, the \r remains at the end of the line
+        if (!line.empty() && line[line.size() - 1] == '\r')
+            line.erase(line.size() - 1);
+
+        std::string::size_type pos = line.find(':');
+
+        if (pos == std::string::npos || pos == 0)
+            return false;
+
+        std::string key = line.substr(0, pos);
+        std::string value = line.substr(pos + 1);
+
+        std::string::size_type start = value.find_first_not_of(" \t");
+
+        if (start == std::string::npos)
+            value.clear();
+        else
+            value.erase(0, start);
+
+        if (key == "Status")
+        {
+            std::stringstream statusStream(value);
+
+            if (!(statusStream >> statusCode))
+                return false;
+
+            if (statusCode < 200 || statusCode > 599)
+                return false;
+        }
+        else
+            headers[key] = value;
+    }
+
+    return true;
+}
+
+bool CGI::checkChildStatus()
+{
+    if (_childExited)
+        return true;
+
+    if (_pid == -1)
+        return false;
+
+    // WNOHANG prevents waitpid() from blocking sever while the child is still running
+    // Return immediately instead of waiting for termination
+    pid_t result = waitpid(_pid, &_exitStatus, WNOHANG);
+
+    if (result == -1)
+        return false;
+
+    // The child is still running
+    if (result == 0)
+        return true;
+
+    // The child has terminated
+    _childExited = true;
+    _pid = -1;
 
     return true;
 }

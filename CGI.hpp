@@ -28,6 +28,8 @@ class CGI
         std::string _requestBody;
         size_t _bytesWritten;
         std::string _outputBuffer;
+        bool _childExited;
+        int _exitStatus;
 
         // Prevent accidental copying
         // CGI object owns file descriptors, copying it could result in two objects trying to close the same descriptors
@@ -47,6 +49,8 @@ class CGI
         int getInputFd() const;
         int getOutputFd() const;
         const std::string& getOutput() const;
+        bool hasChildExited() const;
+        bool hasChildSucceeded() const;
 
         void prepareEnv(const Request& request);
         void buildEnvp();
@@ -56,6 +60,9 @@ class CGI
         bool writeInput();
         bool isOutputComplete() const;
         bool readOutput();
+        bool splitOutput(std::string& headers, std::string& body) const;
+        bool parseHeaders(const std::string& rawHeaders, std::map<std::string, std::string>& headers, int& statusCode) const;
+        bool checkChildStatus();
         bool start();
 };
 
