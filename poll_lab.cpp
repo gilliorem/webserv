@@ -45,6 +45,8 @@ int setup()
 		close(listenerFd);
 		exit(1);
 	}
+	if (listen(listenerFd, 10) == -1)
+		return -1;
 	return listenerFd;
 }
 
