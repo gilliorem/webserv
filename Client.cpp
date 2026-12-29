@@ -1,5 +1,8 @@
 #include "Client.hpp"
 
+Client::Client():_request(""), _pfd(), _bytesReq(0) {  }
+Client::Client(const Client& c): _request(c._request), _pfd(c._pfd), _bytesReq(c._bytesReq) {  }
+
 Client& Client::operator=(const Client& c)
 {
 	this->_request = c._request;
@@ -31,4 +34,9 @@ void Client::appendRequest(ssize_t bytes_read, char* buf)
 const std::string& Client::request()
 {
 	return this->_request;
+}
+
+int Client::fd()
+{
+	return this->_pfd.fd;
 }

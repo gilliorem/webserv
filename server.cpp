@@ -555,7 +555,7 @@ void Server::run()
 	serverPfd.fd = this->serverFd;
 	pfds.push_back(serverPfd);
 	pfds[0].events = POLLIN; // ready to read
-	std::vector<Client> clients;
+	//std::vector<Client> clients;
 	std::cout << "pollserver is waiting for connection...\n";
 	while (true)
 	{
@@ -578,7 +578,6 @@ void Server::run()
 					{ std::cerr << "error: accept\n";  }
 					else
 					{
-						/*
 						struct pollfd clientPfd; // new pfds for our client
 						clientPfd.fd = newfd; // we assign the fd
 						std::cout << "new connection: on socket: " << pfds[i].fd << " !\n";
@@ -586,24 +585,23 @@ void Server::run()
 						clientPfd.events = POLLIN; // set the events to POLLIN (ready to read)
 						clientPfd.revents = 0; // set the revents
 						pfds.push_back(clientPfd); // new pfds goes into our pfds list
-						*/
-						Client c(pfds, newfd);
-						//std::cout << c.request() << std::endl;
+						//Client c(pfds, newfd);
 						//clients.push_back(c);
 						//c = clients[i];
 						//clients.insert(clients.begin() + i, c);
+						//clients.push_back(c);
 					}
 				}
 				else // handle client data (request/response)
 				{
-					//std::string requestBuffer; // this var need to be client dependant. 
+					std::string requestBuffer; // this var need to be client dependant. 
 					char buf[2048]; // buffer for client request 
 					std::cout << "reading from socket " << pfds[i].fd << std::endl;
 					ssize_t bytes_read = recv(pfds[i].fd, buf, sizeof buf, 0);
-					clients[i].addBytes(bytes_read);
-						
+					//clients[i].addBytes(bytes_read);
 					std::cout << "Received " << bytes_read << " bytes from client\n";
-					int sender_fd = pfds[i].fd; // so we can write back to the current client (pfds[i].fd) 
+					int sender_fd = pfds[i].fd;
+					//int sender_fd = clients[i].fd(); // so we can write back to the current client (pfds[i].fd) 
 					if (bytes_read <= 0)
 					{
 						if (bytes_read == 0)
@@ -612,23 +610,24 @@ void Server::run()
 						close(pfds[i].fd); // close the current fd
 						//pfds.pop_back(); // remove the the pfd from our pfds list
 						pfds.erase(pfds.begin() + i); // remove the client that is done.
-						clients.erase(clients.begin() + i);	
+						//clients.erase(clients.begin() + i);	
 					}
 					else // we managed to read our client request
 					{
-						clients[i].appendRequest(bytes_read, buf);
+						requestBuffer.append(buf, bytes_read);
+						//clients[i].appendRequest(bytes_read, buf);
 						//std::cout << "server received a request: " << "\"" << requestBuffer << "\"" <<" from client " << sender_fd << std::endl;
 
 						// parse and validate request:
-
 						Request request;
-						int parseStatus = request.parse(clients[i].request(), this->clientMaxBodySize);	
+						//std::cout << "client's request: " << clients[i].request() << std::endl;
+						int parseStatus = request.parse(requestBuffer, this->clientMaxBodySize);	
 						if (parseStatus == -1)
 						{
 							//std::cerr << "Error parsing request\n";
 							std::cout << "Keep reading...until... ?\n";
-							//close(pfds[i].fd);
-							//pfds.erase(pfds.begin() + i);
+							close(pfds[i].fd);
+							pfds.erase(pfds.begin() + i);
 							continue;
 						}
 						if (parseStatus != 0)
@@ -685,6 +684,7 @@ void Server::run()
 
 /*
  * Keep a buffer per client in a map keyed by fd, so a half-received request survives until the next poll(). Append exactly bytes_read bytes. "Incomplete" means keep waiting, not close. */
+// a map keyed by fd : 
 
 int main(int argc, char* argv[])
 {
