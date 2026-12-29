@@ -310,6 +310,30 @@ bool CGI::parseHeaders(const std::string& rawHeaders, std::map<std::string, std:
     return true;
 }
 
+bool CGI::buildResponse(Response& response) const
+{
+    std::string rawHeaders;
+    std::string body;
+    std::map<std::string, std::string> headers;
+    int statusCode;
+
+    if (!splitOutput(rawHeaders, body))
+        return false;
+
+    if (!parseHeaders(rawHeaders, headers, statusCode))
+        return false;
+
+    // These headers should be controlled by Webserv, not the CGI script
+    headers.erase("Content-Length");
+    headers.erase("Transfer-Encoding");
+    headers.erase("Connection");
+
+    response = Response(statusCode, body);
+    response.headers = headers;
+
+    return true;
+}
+
 bool CGI::checkChildStatus()
 {
     if (_childExited)

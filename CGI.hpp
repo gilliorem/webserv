@@ -6,6 +6,7 @@
 #include <vector>
 #include <sys/types.h> // pid_t
 #include "Request.hpp"
+#include "Response.hpp"
 
 class CGI
 {
@@ -62,6 +63,7 @@ class CGI
         bool readOutput();
         bool splitOutput(std::string& headers, std::string& body) const;
         bool parseHeaders(const std::string& rawHeaders, std::map<std::string, std::string>& headers, int& statusCode) const;
+        bool buildResponse(Response& response) const;
         bool checkChildStatus();
         bool start();
 };
