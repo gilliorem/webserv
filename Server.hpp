@@ -28,6 +28,8 @@ class Server
         std::string buildAllowHeader(const LocationConfig& location) const;
 
     private:
+        std::map<int, CGI*> _activeCgis;
+
         // Prevent copying an object that owns a socket
         Server(const Server& other);
         Server& operator=(const Server& other);
@@ -35,6 +37,7 @@ class Server
         const LocationConfig* findLocation(const std::string& path) const;
         std::string findCgiHandler(const std::string& path, const LocationConfig& location) const;
         int validateCgiScript(const std::string& scriptPath) const;
+        CGI* startCgi(const Request& request, const LocationConfig& location, int& statusCode) const;
         std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
         std::string buildUploadPath(const std::string& path, const LocationConfig& location) const;
         Response createErrorResponse(int statusCode) const;

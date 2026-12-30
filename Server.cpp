@@ -116,6 +116,36 @@ int Server::validateCgiScript(const std::string& scriptPath) const
     return 0;
 }
 
+CGI* Server::startCgi(const Request& request, const LocationConfig& location, int& statusCode) const
+{
+    std::string interpreter = findCgiHandler(request.path, location);
+
+    if (interpreter.empty() || access(interpreter.c_str(), X_OK) != 0)
+    {
+        statusCode = 500;
+        return NULL;
+    }
+
+    std::string scriptPath = buildFilePath(request.path, location);
+    statusCode = validateCgiScript(scriptPath);
+
+    if (statusCode != 0)
+        return NULL;
+
+    CGI* cgi = new CGI(interpreter, scriptPath);
+
+    cgi->prepareEnv(request);
+
+    if (!cgi->start())
+    {
+        delete cgi;
+        statusCode = 500;
+        return NULL;
+    }
+
+    return cgi;
+}
+
 bool Server::isAllowedMethod(const std::string& method, const LocationConfig& location) const
 {
     for (size_t i = 0; i < location.methods.size(); i++)
