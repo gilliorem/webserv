@@ -12,14 +12,16 @@ SOURCES = main.cpp \
 		  conf_file_parser.cpp \
 		  Response.cpp \
 		  Request.cpp \
-		  CGI.cpp
+		  CGI.cpp \
+		  Client.cpp
 OBJECTS = $(SOURCES:.cpp=.o)
 HEADERS = Server.hpp \
 		  utils.hpp  \
 		  Config.hpp \
 		  Response.hpp \
 		  Request.hpp \
-		  CGI.hpp
+		  CGI.hpp \
+		  Client.hpp
 
 # Rules
 # Compile

@@ -174,3 +174,41 @@ solve conflict (modifying the temp file)
 `git checkout HEAD -- conf_file_parser.cpp` is for us to keep only the local part and whipeout the mac changes.
 
 `finally we need to commit push`
+
+## Poll
+waiting until 1 socket has data ready to read or ready to write
+
+## Accept
+(Listener socket): a new client is trying to connect: poll wakes up with:
+creates a `Client` with a string requestBuff and a pfds
+
+## Read and Buffer
+Client has POLLIN (data ready to read): append whatever we can read using `recv()` and append it to
+the requestBuffer
+	`recv()` returns 0 or -1: client leaves: close fd, destruct client
+	else if we havent read `\r\n\r\n` -> we keep reading (do nothing)
+	if we read: \r\n\r\n: we create the parse the request and create the response
+
+
+
+## Common mistakes
+- overwritting variable e.g `poll`: (the listener fd with the client fd)
+- not assigning var e.g `poll` events and revents of the new clientpfd no assigned
+
+## Test cases
+- half received client request:
+`(
+  printf "GET /index.html HTTP/1.1\r\n"
+  sleep 2
+  printf "Host: localhost:3490\r\n"
+  sleep 2
+  printf "\r\n"
+) | nc localhost 3490
+`
+use telnet:
+`telnet localhost 8080`
+`GET / HTTP/1.1`<CR>
+Wait 2 sec
+`Host: localhost`<CR>
+<CR> (press enter twice for the `\r\n`)
+

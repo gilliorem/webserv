@@ -76,7 +76,6 @@ int Request::parse(const std::string& buffer, size_t clientMaxBodySize)
 
     std::string::size_type pos = buffer.find("\r\n\r\n");
 
-    // Incomplete request
     if (pos == std::string::npos)
         return -1;
 
@@ -150,7 +149,7 @@ int Request::parse(const std::string& buffer, size_t clientMaxBodySize)
     if (contentLength > clientMaxBodySize)
         return 413;
 
-    // Incomplete
+    // Incomplete // --> we need to read more (it's still valid)
     if (body.size() < contentLength)
         return -1;
 

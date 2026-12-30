@@ -65,6 +65,7 @@ static bool parseListen(const std::string& value, ServerConfig& server)
     if (pos == std::string::npos)
         return false;
 
+    // TODO handle case for listen default (any ip) (from getaddrinfo())
     std::string addr = value.substr(0, pos);
     std::string portStr = value.substr(pos + 1);
 
@@ -449,27 +450,27 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
 
 bool parser(const std::string& filePath, Config& conf)
 {
-    std::vector<std::string> fileContent;
+	std::vector<std::string> fileContent;
 	std::string fileWord;
 	std::ifstream file(filePath.c_str());
 
-    if (!file.is_open())
-    {
-        std::cerr << "Error: Cannot open config file: " << filePath << std::endl;
-        return false;
-    }
+	if (!file.is_open())
+	{
+		std::cerr << "Error: Cannot open config file: " << filePath << std::endl;
+		return false;
+	}
 
 	/* Read all tokens, reading the file word by word (`>>` split on spaces) */
 	while (file >> fileWord)
 		fileContent.push_back(fileWord);
 
-    if (!checkServerBlocks(fileContent))
-        return false;
+	if (!checkServerBlocks(fileContent))
+		return false;
 
-    if (!parseServerBlocks(fileContent, conf))
-        return false;
+	if (!parseServerBlocks(fileContent, conf))
+		return false;
 
-    return true;
+	return true;
 }
 
 /*
