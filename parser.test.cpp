@@ -160,7 +160,6 @@ class Error
 		errorCfg._n = stoi98_stream(errorWords[1]);
 		errorCfg._errorMap = mapErrorNumber(errorCfg._n, errorWords[2]);
 	return Expected<Error>::success(errorCfg);
-		
     }
 };
 

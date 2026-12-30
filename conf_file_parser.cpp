@@ -65,7 +65,6 @@ static bool parseListen(const std::string& value, ServerConfig& server)
     if (pos == std::string::npos)
         return false;
 
-    // TODO handle case for listen default (any ip) (from getaddrinfo())
     std::string addr = value.substr(0, pos);
     std::string portStr = value.substr(pos + 1);
 
@@ -104,7 +103,7 @@ static bool parseClientMaxBodySize(const std::string& value, ServerConfig& serve
     size_t clientMaxBodySize;
     std::istringstream iss(value);
 
-    if (!(iss >> clientMaxBodySize) || !iss.eof())
+    if (!(iss >> clientMaxBodySize))
         return false;
 
     server.clientMaxBodySize = clientMaxBodySize;
@@ -137,7 +136,7 @@ static bool parseErrorPage(const std::string& code, const std::string& path, Ser
     int statusCode;
     std::istringstream iss(code);
 
-    if (!(iss >> statusCode) || !iss.eof())
+    if (!(iss >> statusCode))
         return false;
 
     if (statusCode < 400 || statusCode > 599)
@@ -296,10 +295,7 @@ bool parseServerBlocks(const std::vector<std::string>& fileContent, Config& conf
     for (size_t i = 0; i < fileContent.size(); i++)
     {
         if (fileContent[i] == "--//SERVER_BEGIN//--")
-        {
-            server = ServerConfig();
             inServer = true;
-        }
         else if (inServer && fileContent[i] == "listen")
         {
             if (i + 1 >= fileContent.size())

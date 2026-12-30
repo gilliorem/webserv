@@ -28,6 +28,7 @@ class Server
 {
     public:
         int serverFd;
+	//std::string addr;
         int port;
         size_t clientMaxBodySize;
         std::map<int, std::string> errorPages;
@@ -556,6 +557,7 @@ void Server::run()
 	pfds.push_back(serverPfd);
 	pfds[0].events = POLLIN; // ready to read
 	//std::vector<Client> clients;
+	std::map<int, Client> fdClient;
 	std::cout << "pollserver is waiting for connection...\n";
 	while (true)
 	{
@@ -606,7 +608,7 @@ void Server::run()
 					{
 						if (bytes_read == 0)
 							std::cout << "socket " << sender_fd << " hung up\n"; // we reach end of file: nothing else to read for this client.
-						else { std::cerr << "error: recv\n"; exit(1); } // bytes read is -1: there was an error with the file we are trying to read.
+						else { std::cerr << "error: recv\n"; close(pfds[i].fd); pfds.erase(pfds.begin() + i);} // bytes read is -1: there was an error with the file we are trying to read.
 						close(pfds[i].fd); // close the current fd
 						//pfds.pop_back(); // remove the the pfd from our pfds list
 						pfds.erase(pfds.begin() + i); // remove the client that is done.
@@ -626,8 +628,9 @@ void Server::run()
 						{
 							//std::cerr << "Error parsing request\n";
 							std::cout << "Keep reading...until... ?\n";
-							close(pfds[i].fd);
-							pfds.erase(pfds.begin() + i);
+							 
+							//close(pfds[i].fd);
+							//pfds.erase(pfds.begin() + i);
 							continue;
 						}
 						if (parseStatus != 0)
@@ -637,7 +640,7 @@ void Server::run()
 							send(pfds[i].fd, message.c_str(), message.length(), 0);
 							close(pfds[i].fd);
 							pfds.erase(pfds.begin() + i);
-							clients.erase(clients.begin() + i);	
+							//clients.erase(clients.begin() + i);	
 							continue;
 						}
 						const LocationConfig* location = findLocation(request.path); // why is it pointer ?
@@ -647,7 +650,7 @@ void Server::run()
 							std::string message = response.generate();
 							send(pfds[i].fd, message.c_str(), message.length(), 0);
 							close(pfds[i].fd);
-							clients.erase(clients.begin() + i);	
+							//clients.erase(clients.begin() + i);	
 							continue;
 						}
 						if (!isAllowedMethod(request.method, *location))
@@ -656,7 +659,7 @@ void Server::run()
 							response.headers["Allow"] = buildAllowHeader(*location); // ?
 							std::string message = response.generate();
 							send(pfds[i].fd, message.c_str(), message.length(), 0);
-							clients.erase(clients.begin() + i);
+							//clients.erase(clients.begin() + i);
 							close(pfds[i].fd);
 							pfds.erase(pfds.begin() + i);
 							continue;
@@ -696,31 +699,25 @@ int main(int argc, char* argv[])
 
 	Config conf;
 
-    if (!parser(argv[1], conf))
-        return 1;
+	if (!parser(argv[1], conf))
+		return 1;
 
-    if (conf.servers.size() != 1)
-    {
-        std::cerr << "Currently only one server is supported\n";
-        return 1;
-    }
+	if (conf.servers.size() != 1)
+	{
+		std::cerr << "Currently only one server is supported\n";
+		return 1;
+	}
 
-	//std::string macRoot = "/Users/regilliot/code/forty-two/webserv";
-	//std::string root = "/home/regillio/Desktop/webserv";
-    //std::string macRoot = "/Users/chenyuchi/CommonCore/webserv";
-    //std::string root = "/home/yucchen/CommonCore/webserv";
-    //std::string root = ".";
+	const ServerConfig& serverConf = conf.servers[0];
 
-    const ServerConfig& serverConf = conf.servers[0];
+	Server server(serverConf);
 
-    Server server(serverConf);
+	if (!server.setup())
+		return 1;
 
-    if (!server.setup())
-        return 1;
+	// multi client test:
+	// curl --parallel --parallel-max 5 "http://localhost:8080/client?[1-5]"
 
-    // multi client test:
-    // curl --parallel --parallel-max 5 "http://localhost:8080/client?[1-5]"
-
-    server.run();
-    return 0;
+	server.run();
+	return 0;
 }
