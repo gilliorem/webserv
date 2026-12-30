@@ -6,53 +6,15 @@
 #include <sys/types.h>
 #include <sys/uio.h>
 #include <fstream>      // std::ifstream
-#include <vector>
-#include <string>
 #include <iostream>
 #include <sys/socket.h>
 #include <netinet/in.h>
-#include <unistd.h>     // write, read, close
-#include <map>
+#include <unistd.h>     // write, read, close, access
 #include <cstdlib>	    // std::atoi
 #include "utils.hpp"    // split
-#include "Config.hpp"
-#include "Response.hpp"
-#include "Request.hpp"
+#include "Server.hpp"
 
 // Create sockets, accept clients, coordinate requests and responses
-class Server
-{
-    public:
-        int serverFd;
-        int port;
-        size_t clientMaxBodySize;
-        std::map<int, std::string> errorPages;
-        std::vector<LocationConfig> locations;
-
-        Server(const ServerConfig& config); 
-        ~Server();
-        
-        bool setup();
-        void run();
-
-        bool isAllowedMethod(const std::string& method, const LocationConfig& location) const;
-        std::string buildAllowHeader(const LocationConfig& location) const;
-
-    private:
-        // Prevent copying an object that owns a socket
-        Server(const Server& other);
-        Server& operator=(const Server& other);
-
-        const LocationConfig* findLocation(const std::string& path) const;
-        std::string findCgiHandler(const std::string& path, const LocationConfig& location) const;
-        std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
-        std::string buildUploadPath(const std::string& path, const LocationConfig& location) const;
-        Response createErrorResponse(int statusCode) const;
-        Response createRedirectResponse(const LocationConfig& location) const;
-        Response handleGet(const Request& request, const LocationConfig& location) const;
-        Response handlePost(const Request& request, const LocationConfig& location) const;
-        Response handleDelete(const Request& request, const LocationConfig& location) const;
-};
 
 Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), clientMaxBodySize(config.clientMaxBodySize), errorPages(config.errorPages), locations(config.locations)
 {
@@ -132,6 +94,26 @@ std::string Server::findCgiHandler(const std::string& path, const LocationConfig
         return "";
 
     return it->second;
+}
+
+int Server::validateCgiScript(const std::string& scriptPath) const
+{
+    // Check whether the path exists
+    struct stat fileInfo;
+
+    // stat() retrives data about a file or directory and stores it in a struct stat
+    if (stat(scriptPath.c_str(), &fileInfo) != 0)
+        return 404;
+
+    // Reject directories and unsupported file types
+    if (!S_ISREG(fileInfo.st_mode))
+        return 403;
+
+    // Script is not readable
+    if (access(scriptPath.c_str(), R_OK) != 0)
+        return 403;
+
+    return 0;
 }
 
 bool Server::isAllowedMethod(const std::string& method, const LocationConfig& location) const
@@ -586,41 +568,4 @@ void Server::run()
         write(clientFd, message.c_str(), message.size());
         close(clientFd);
     }
-}
-
-int main(int argc, char* argv[])
-{
-	if (argc != 2)
-	{
-		std::cerr << "Usage: ./webserv <config_file>\n";
-		return 1;
-	}
-
-	Config conf;
-
-    if (!parser(argv[1], conf))
-        return 1;
-
-    if (conf.servers.size() != 1)
-    {
-        std::cerr << "Currently only one server is supported\n";
-        return 1;
-    }
-
-	//std::string macRoot = "/Users/regilliot/code/forty-two/webserv";
-	//std::string root = "/home/regillio/Desktop/webserv";
-    //std::string macRoot = "/Users/chenyuchi/CommonCore/webserv";
-    //std::string root = "/home/yucchen/CommonCore/webserv";
-    //std::string root = ".";
-
-    const ServerConfig& serverConf = conf.servers[0];
-
-    Server server(serverConf);
-
-    if (!server.setup())
-        return 1;
-
-    server.run();
-
-    return 0;
 }
