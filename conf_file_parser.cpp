@@ -152,15 +152,15 @@ static bool parseErrorPage(const std::string& code, const std::string& path, Ser
 
 static bool parseRoot(const std::string& value, ServerConfig& server)
 {
-    if (value.empty() || isConfigKey(value))
-        return false;
+	if (value.empty() || isConfigKey(value))
+		return false;
 
-    if (server.locations.empty())
-        return false;
-
-    server.locations.back().root = value;
-
-    return true;
+	if (server.locations.empty())
+		return false;
+	
+	server.locations.back().root = value;
+	
+	return true;
 }
 
 static bool parseUploadStore(const std::string& value, ServerConfig& server)
@@ -215,7 +215,6 @@ static bool parseCgi(const std::string& extension, const std::string& interprete
     server.locations.back().cgiHandlers[extension] = interpreter;
 
     return true;
-
 }
 
 bool isValidMethod(const std::string& value)

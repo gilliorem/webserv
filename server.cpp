@@ -74,7 +74,7 @@ Server::~Server()
 
 bool Server::setup()
 {
-	int yeah = 1;
+	bool yeah = true;
 	int status;
 	struct addrinfo hints, *ai, *p;
 	
@@ -86,22 +86,27 @@ bool Server::setup()
 	std::stringstream ss;
 	ss << this->port;
 	std::string str = ss.str();
+
 	status = getaddrinfo(NULL, str.c_str(), &hints, &ai);
 	if (status != 0)
 	{
 		std::cerr << gai_strerror(status) << std::endl;
 		exit(1);
 	}
-	for(p = ai; p != NULL; p = p->ai_next) 
+
+	for (p = ai; p != NULL; p = p->ai_next) 
 	{
 		this->serverFd = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
-		if (this->serverFd < 0)
-		{ std::cerr << "error:socket\n"; exit(1); }
-		fcntl(this->serverFd, F_SETFL, O_NONBLOCK);
 		if (this->serverFd < 0) 
-		{ std::cerr << "error getting the listener socket\n"; continue; }
-		// Lose the pesky "address already in use" error message
+		{ 
+			std::cerr << "error getting the listener socket\n";
+		       	continue;
+	       	}
+		fcntl(this->serverFd, F_SETFL, O_NONBLOCK);
+		
+		// Lose the annoying "address already in use" error message
 		setsockopt(this->serverFd, SOL_SOCKET, SO_REUSEADDR, &yeah, sizeof(int));
+
 		if (bind(this->serverFd, p->ai_addr, p->ai_addrlen) < 0) 
 		{
 			close(this->serverFd);
@@ -109,11 +114,18 @@ bool Server::setup()
 		}
 		break;
 	}
+
 	if (p == NULL)
-	{ freeaddrinfo(ai); return false; }
+	{ 
+		freeaddrinfo(ai);
+	       	return false;
+       	}
+
 	freeaddrinfo(ai);
+
 	if (listen(this->serverFd, 10) == -1)
 		return false;
+
 	return true;
 }
 
@@ -704,7 +716,7 @@ int main(int argc, char* argv[])
 
 	if (conf.servers.size() != 1)
 	{
-		std::cerr << "Currently only one server is supported\n";
+		std::cerr << "Only one server is supported\n";
 		return 1;
 	}
 
