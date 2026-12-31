@@ -573,7 +573,7 @@ void Server::run()
 	std::cout << "pollserver is waiting for connection...\n";
 	while (true)
 	{
-		int poll_count = poll(&pfds[0], pfds.size(), 4);
+		int poll_count = poll(&pfds[0], pfds.size(), 4000);
 		if (poll_count == -1)
 		{
 			std::cerr << "error: poll\n";
@@ -589,22 +589,17 @@ void Server::run()
 					int newfd;
 					newfd = accept(this->serverFd, NULL, NULL);	
 					if (newfd == -1)
-					{ std::cerr << "error: accept\n";  }
-					else
-					{
-						struct pollfd clientPfd; // new pfds for our client
-						clientPfd.fd = newfd; // we assign the fd
-						std::cout << "new connection: on socket: " << pfds[i].fd << " !\n";
-						std::cout << "we have: " << pfds.size() - 1 << " connections\n";
-						clientPfd.events = POLLIN; // set the events to POLLIN (ready to read)
-						clientPfd.revents = 0; // set the revents
-						pfds.push_back(clientPfd); // new pfds goes into our pfds list
-						//Client c(pfds, newfd);
-						//clients.push_back(c);
-						//c = clients[i];
-						//clients.insert(clients.begin() + i, c);
-						//clients.push_back(c);
-					}
+					{ 
+						std::cerr << "error: accept\n"; 
+						continue;
+				       	}
+					struct pollfd clientPfd; // new pfd for our client
+					clientPfd.fd = newfd; // we assign the fd
+					std::cout << "new connection: on socket: " << pfds[i].fd << " !\n";
+					std::cout << "we have: " << pfds.size() - 1 << " connections\n";
+					clientPfd.events = POLLIN; // set the events to POLLIN (ready to read)
+					clientPfd.revents = 0; // set the revents
+					pfds.push_back(clientPfd); // new pfds goes into our pfds list
 				}
 				else // handle client data (request/response)
 				{
@@ -620,18 +615,18 @@ void Server::run()
 					{
 						if (bytes_read == 0)
 							std::cout << "socket " << sender_fd << " hung up\n"; // we reach end of file: nothing else to read for this client.
-						else { std::cerr << "error: recv\n"; close(pfds[i].fd); pfds.erase(pfds.begin() + i);} // bytes read is -1: there was an error with the file we are trying to read.
+						else 
+						{ 
+							std::cerr << "error: recv\n";
+						       	close(pfds[i].fd); 
+							pfds.erase(pfds.begin() + i);
+						} 
 						close(pfds[i].fd); // close the current fd
-						//pfds.pop_back(); // remove the the pfd from our pfds list
 						pfds.erase(pfds.begin() + i); // remove the client that is done.
-						//clients.erase(clients.begin() + i);	
 					}
 					else // we managed to read our client request
 					{
 						requestBuffer.append(buf, bytes_read);
-						//clients[i].appendRequest(bytes_read, buf);
-						//std::cout << "server received a request: " << "\"" << requestBuffer << "\"" <<" from client " << sender_fd << std::endl;
-
 						// parse and validate request:
 						Request request;
 						//std::cout << "client's request: " << clients[i].request() << std::endl;
