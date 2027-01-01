@@ -1,0 +1,48 @@
+#ifndef SERVER_HPP
+#define SERVER_HPP
+
+#include <string>
+#include <map>
+#include <vector>
+#include "Config.hpp"
+#include "Response.hpp"
+#include "Request.hpp"
+
+class Server
+{
+    public:
+        int serverFd;
+        //std::string addr;
+        int port;
+        size_t clientMaxBodySize;
+        std::map<int, std::string> errorPages;
+        std::vector<LocationConfig> locations;
+
+        //std::vector<struct pollfd> pfds; 
+
+        Server(const ServerConfig& config); 
+        ~Server();
+        
+        bool setup();
+        void run();
+
+        bool isAllowedMethod(const std::string& method, const LocationConfig& location) const;
+        std::string buildAllowHeader(const LocationConfig& location) const;
+
+    private:
+        // Prevent copying an object that owns a socket
+        Server(const Server&);
+        Server& operator=(const Server&);
+
+        const LocationConfig* findLocation(const std::string& path) const;
+        std::string findCgiHandler(const std::string& path, const LocationConfig& location) const;
+        std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
+        std::string buildUploadPath(const std::string& path, const LocationConfig& location) const;
+        Response createErrorResponse(int statusCode) const;
+        Response createRedirectResponse(const LocationConfig& location) const;
+        Response handleGet(const Request& request, const LocationConfig& location) const;
+        Response handlePost(const Request& request, const LocationConfig& location) const;
+        Response handleDelete(const Request& request, const LocationConfig& location) const;
+};
+
+#endif

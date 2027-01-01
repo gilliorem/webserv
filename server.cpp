@@ -1,66 +1,24 @@
-#include <netdb.h>
+#include <netdb.h>      // getaddrinfo, freeaddrinfo
 #include <sys/stat.h>   // stat, S_ISDIR, S_ISREG
 #include <cstdio>       // std::remove
 #include <sstream>	    // std::stringstream
 #include <dirent.h>     // opendir, readdir, closedir
-#include <fcntl.h>      // open, O_WRONLY, O_CREAT, O_EXCL
+#include <fcntl.h>      // open, O_WRONLY, O_CREAT, O_EXCL, O_NONBLOCK
 #include <sys/types.h>
 #include <sys/uio.h>
 #include <fstream>      // std::ifstream
-#include <vector>
-#include <string>
-#include <cstring>
+#include <cstring>      // memset
 #include <iostream>
 #include <sys/socket.h>
 #include <netinet/in.h>
-#include <poll.h>
-#include <unistd.h>     // write, read, close
-#include <map>
+#include <poll.h>       // poll, pollfd
+#include <unistd.h>     // write, read, close, access
 #include <cstdlib>	    // std::atoi
 #include "utils.hpp"    // split
-#include "Config.hpp"
-#include "Response.hpp"
-#include "Request.hpp"
+#include "Server.hpp"
 #include "Client.hpp"
 
 // Create sockets, accept clients, coordinate requests and responses
-class Server
-{
-    public:
-        int serverFd;
-	//std::string addr;
-        int port;
-        size_t clientMaxBodySize;
-        std::map<int, std::string> errorPages;
-        std::vector<LocationConfig> locations;
-
-	//std::vector<struct pollfd> pfds; 
-	//std::vector<Client> clients;
-
-        Server(const ServerConfig& config); 
-        ~Server();
-        
-        bool setup();
-        void run();
-
-        bool isAllowedMethod(const std::string& method, const LocationConfig& location) const;
-        std::string buildAllowHeader(const LocationConfig& location) const;
-
-    private:
-        // Prevent copying an object that owns a socket
-        Server(const Server&);
-        Server& operator=(const Server&);
-
-        const LocationConfig* findLocation(const std::string& path) const;
-        std::string findCgiHandler(const std::string& path, const LocationConfig& location) const;
-        std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
-        std::string buildUploadPath(const std::string& path, const LocationConfig& location) const;
-        Response createErrorResponse(int statusCode) const;
-        Response createRedirectResponse(const LocationConfig& location) const;
-        Response handleGet(const Request& request, const LocationConfig& location) const;
-        Response handlePost(const Request& request, const LocationConfig& location) const;
-        Response handleDelete(const Request& request, const LocationConfig& location) const;
-};
 
 Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), clientMaxBodySize(config.clientMaxBodySize), errorPages(config.errorPages), locations(config.locations)
 {
@@ -692,36 +650,3 @@ void Server::run()
 /*
  * Keep a buffer per client in a map keyed by fd, so a half-received request survives until the next poll(). Append exactly bytes_read bytes. "Incomplete" means keep waiting, not close. */
 // a map keyed by fd : 
-
-int main(int argc, char* argv[])
-{
-	if (argc != 2)
-	{
-		std::cerr << "Usage: ./webserv <config_file>\n";
-		return 1;
-	}
-
-	Config conf;
-
-	if (!parser(argv[1], conf))
-		return 1;
-
-	if (conf.servers.size() != 1)
-	{
-		std::cerr << "Only one server is supported\n";
-		return 1;
-	}
-
-	const ServerConfig& serverConf = conf.servers[0];
-
-	Server server(serverConf);
-
-	if (!server.setup())
-		return 1;
-
-	// multi client test:
-	// curl --parallel --parallel-max 5 "http://localhost:8080/client?[1-5]"
-
-	server.run();
-	return 0;
-}
