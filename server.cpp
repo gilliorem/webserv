@@ -18,8 +18,6 @@
 #include "Server.hpp"
 #include "Client.hpp"
 
-// Create sockets, accept clients, coordinate requests and responses
-
 Server::Server(const ServerConfig& config): serverFd(-1), port(config.port), clientMaxBodySize(config.clientMaxBodySize), errorPages(config.errorPages), locations(config.locations)
 {
 }
@@ -59,7 +57,9 @@ bool Server::setup()
 		{ 
 			std::cerr << "error getting the listener socket\n";
 		       	continue;
-	       	}
+        }
+
+        // Set the listening socket to non-blocking
 		fcntl(this->serverFd, F_SETFL, O_NONBLOCK);
 		
 		// Lose the annoying "address already in use" error message
@@ -519,37 +519,44 @@ Response Server::handleDelete(const Request& request, const LocationConfig& loca
 
 void Server::run()
 {
-	//int poll(struct pollfd *fds, nfds_t nfds, int timeout);
-	//int ready; : the var that stores the poll return's value.
-	std::vector<struct pollfd> pfds; // create our list of fds.
+    // Store fds and monitored events
+	std::vector<struct pollfd> pfds; // Create our list of fds.
+
 	struct pollfd serverPfd; // create one specific pollfd for the server (the listener) that we can't overwrite.
 	serverPfd.fd = this->serverFd;
 	pfds.push_back(serverPfd);
 	pfds[0].events = POLLIN; // ready to read
-	//std::vector<Client> clients;
+
 	std::map<int, Client> fdClient;
+
 	std::cout << "pollserver is waiting for connection...\n";
+
 	while (true)
 	{
+        // Wait for events using poll()
+        // int poll(struct pollfd *fds, nfds_t nfds, int timeout);
 		int poll_count = poll(&pfds[0], pfds.size(), 4000);
 		if (poll_count == -1)
 		{
 			std::cerr << "error: poll\n";
 			exit(1);
 		}
-		// int accept (int sockfd, struct sockaddr *addr, socklen_t *addrlen);
+
 		for (unsigned int i = 0; i < pfds.size(); i++)
 		{
 			if (pfds[i].revents & (POLLIN | POLLHUP)) // POLLIN is the event telling us that there is a new connection | POLLHUP is the event telling that the connection ended
 			{
 				if (pfds[i].fd == this->serverFd) // handle new connection
 				{
+                    // Accept new connections
+                    // int accept (int sockfd, struct sockaddr *addr, socklen_t *addrlen);
 					int newfd = accept(this->serverFd, NULL, NULL);	
 					if (newfd == -1)
 					{ 
 						std::cerr << "error: accept\n"; 
 						continue;
-				       	}
+                    }
+
 					Client c;
 					fdClient[newfd] = c;
 					Pfd clientPfd(newfd, POLLIN);
@@ -560,10 +567,11 @@ void Server::run()
 				{
 					char buf[2048]; // buffer for client request 
 					std::cout << "reading from socket " << pfds[i].fd << std::endl;
+
+                    // Receive and accumulate client requests
+                    // One recv() does not necessarily receive one complete HTTP request
 					ssize_t bytes_read = recv(pfds[i].fd, buf, sizeof buf, 0);
-					//clients[i].addBytes(bytes_read);
 					std::cout << "Received " << bytes_read << " bytes from client\n";
-					//int sender_fd = clients[i].fd(); // so we can write back to the current client (pfds[i].fd) 
 					if (bytes_read <= 0)
 					{
 						if (bytes_read == 0)
@@ -582,29 +590,32 @@ void Server::run()
 						if (pos == std::string::npos)
 							continue;
 
+                        // Process requests, send responses and close connections
 						Request request;
-						//std::cout << "client's request: " << clients[i].request() << std::endl;
 						
 						int parseStatus = request.parse(fdClient[sendfd].reqBuf, this->clientMaxBodySize);	
+
+                        // Incomplete, wait for more data
 						if (parseStatus == -1)
 						{
-							//std::cerr << "Error parsing request\n";
 							std::cout << "Keep reading...until... ?\n";
-							 
-							//close(pfds[i].fd);
-							//pfds.erase(pfds.begin() + i);
 							continue;
 						}
+
+                        // Rejected (400, 413...), prepare error response
 						if (parseStatus != 0)
 						{
 							Response response = createErrorResponse(parseStatus);
 							std::string message = response.generate();
+
+                            // One send() does not guarantee that the entire response has been sent
 							send(pfds[i].fd, message.c_str(), message.length(), 0);
 							close(pfds[i].fd);
 							pfds.erase(pfds.begin() + i);
-							//clients.erase(clients.begin() + i);	
 							continue;
 						}
+
+                        //  Complete, process request
 						const LocationConfig* location = findLocation(request.path); // why is it pointer ?
 						if (location == NULL)
 						{
@@ -612,7 +623,6 @@ void Server::run()
 							std::string message = response.generate();
 							send(pfds[i].fd, message.c_str(), message.length(), 0);
 							close(pfds[i].fd);
-							//clients.erase(clients.begin() + i);	
 							continue;
 						}
 						if (!isAllowedMethod(request.method, *location))
@@ -621,7 +631,6 @@ void Server::run()
 							response.headers["Allow"] = buildAllowHeader(*location); // ?
 							std::string message = response.generate();
 							send(pfds[i].fd, message.c_str(), message.length(), 0);
-							//clients.erase(clients.begin() + i);
 							close(pfds[i].fd);
 							pfds.erase(pfds.begin() + i);
 							continue;

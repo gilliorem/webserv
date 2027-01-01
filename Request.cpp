@@ -67,6 +67,7 @@ int Request::parse(const std::string& buffer, size_t clientMaxBodySize)
 {
     std::string::size_type pos = buffer.find("\r\n\r\n");
 
+    // Incomplete request
     if (pos == std::string::npos)
         return -1;
 
