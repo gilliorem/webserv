@@ -14,7 +14,7 @@ SOURCES = main.cpp \
 		  Request.cpp \
 		  Client.cpp
 OBJECTS = $(SOURCES:.cpp=.o)
-HEADERS = Server,hpp \
+HEADERS = Server.hpp \
 		  utils.hpp  \
 		  Config.hpp \
 		  Response.hpp \
