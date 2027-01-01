@@ -1,7 +1,7 @@
 #include <netdb.h>      // getaddrinfo, freeaddrinfo
 #include <sys/stat.h>   // stat, S_ISDIR, S_ISREG
 #include <cstdio>       // std::remove
-#include <sstream>	    // std::stringstream
+#include <sstream>	// std::stringstream
 #include <dirent.h>     // opendir, readdir, closedir
 #include <fcntl.h>      // open, O_WRONLY, O_CREAT, O_EXCL, O_NONBLOCK
 #include <sys/types.h>
@@ -13,7 +13,7 @@
 #include <netinet/in.h>
 #include <poll.h>       // poll, pollfd
 #include <unistd.h>     // write, read, close, access
-#include <cstdlib>	    // std::atoi
+#include <cstdlib>	// std::atoi
 #include "utils.hpp"    // split
 #include "Server.hpp"
 #include "Client.hpp"
@@ -56,12 +56,12 @@ bool Server::setup()
 		if (this->serverFd < 0) 
 		{ 
 			std::cerr << "error getting the listener socket\n";
-		       	continue;
-        }
+			continue;
+		}
 
-        // Set the listening socket to non-blocking
+		// Set the listening socket to non-blocking
 		fcntl(this->serverFd, F_SETFL, O_NONBLOCK);
-		
+
 		// Lose the annoying "address already in use" error message
 		setsockopt(this->serverFd, SOL_SOCKET, SO_REUSEADDR, &yeah, sizeof(int));
 
@@ -519,22 +519,18 @@ Response Server::handleDelete(const Request& request, const LocationConfig& loca
 
 void Server::run()
 {
-    // Store fds and monitored events
-	std::vector<struct pollfd> pfds; // Create our list of fds.
-
-	struct pollfd serverPfd; // create one specific pollfd for the server (the listener) that we can't overwrite.
-	serverPfd.fd = this->serverFd;
+	// Store fds and monitor events
+	std::vector<struct pollfd> pfds;
+	// create one specific pollfd for the server (the listener) that we can't overwrite.
+	Pfd serverPfd(this->serverFd, POLLIN);
 	pfds.push_back(serverPfd);
-	pfds[0].events = POLLIN; // ready to read
-
 	std::map<int, Client> fdClient;
-
-	std::cout << "pollserver is waiting for connection...\n";
+	std::cout << "Listening...\n";
 
 	while (true)
 	{
-        // Wait for events using poll()
-        // int poll(struct pollfd *fds, nfds_t nfds, int timeout);
+		// Wait for events using poll()
+		// int poll(struct pollfd *fds, nfds_t nfds, int timeout);
 		int poll_count = poll(&pfds[0], pfds.size(), 4000);
 		if (poll_count == -1)
 		{
@@ -548,14 +544,14 @@ void Server::run()
 			{
 				if (pfds[i].fd == this->serverFd) // handle new connection
 				{
-                    // Accept new connections
-                    // int accept (int sockfd, struct sockaddr *addr, socklen_t *addrlen);
+					// Accept new connections
+					// int accept (int sockfd, struct sockaddr *addr, socklen_t *addrlen);
 					int newfd = accept(this->serverFd, NULL, NULL);	
 					if (newfd == -1)
 					{ 
 						std::cerr << "error: accept\n"; 
 						continue;
-                    }
+					}
 
 					Client c;
 					fdClient[newfd] = c;
@@ -568,8 +564,8 @@ void Server::run()
 					char buf[2048]; // buffer for client request 
 					std::cout << "reading from socket " << pfds[i].fd << std::endl;
 
-                    // Receive and accumulate client requests
-                    // One recv() does not necessarily receive one complete HTTP request
+					// Receive and accumulate client requests
+					// One recv() does not necessarily receive one complete HTTP request
 					ssize_t bytes_read = recv(pfds[i].fd, buf, sizeof buf, 0);
 					std::cout << "Received " << bytes_read << " bytes from client\n";
 					if (bytes_read <= 0)
@@ -586,36 +582,33 @@ void Server::run()
 						int sendfd = pfds[i].fd;
 						fdClient[sendfd].reqBuf.append(buf, bytes_read);
 						// parse and validate request:
-						std::string::size_type pos = fdClient[sendfd].reqBuf.find("\r\n\r\n");
-						if (pos == std::string::npos)
-							continue;
 
-                        // Process requests, send responses and close connections
+						// Process requests, send responses and close connections
 						Request request;
-						
+
 						int parseStatus = request.parse(fdClient[sendfd].reqBuf, this->clientMaxBodySize);	
 
-                        // Incomplete, wait for more data
+						// Incomplete, wait for more data
 						if (parseStatus == -1)
 						{
 							std::cout << "Keep reading...until... ?\n";
 							continue;
 						}
 
-                        // Rejected (400, 413...), prepare error response
+						// Rejected (400, 413...), prepare error response
 						if (parseStatus != 0)
 						{
 							Response response = createErrorResponse(parseStatus);
 							std::string message = response.generate();
 
-                            // One send() does not guarantee that the entire response has been sent
+							// One send() does not guarantee that the entire response has been sent
 							send(pfds[i].fd, message.c_str(), message.length(), 0);
 							close(pfds[i].fd);
 							pfds.erase(pfds.begin() + i);
 							continue;
 						}
 
-                        //  Complete, process request
+						//  Complete, process request
 						const LocationConfig* location = findLocation(request.path); // why is it pointer ?
 						if (location == NULL)
 						{
