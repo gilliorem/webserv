@@ -140,11 +140,8 @@ void run()
 			std::cerr << "error: poll\n";
 			exit(1);
 		}
-		else
-		{
-			if (mainLoop(pfds, listenerFd, fdClientMap) == false)
-				continue;
-		}
+		if (mainLoop(pfds, listenerFd, fdClientMap) == false)
+			continue;
 	}
 }
 

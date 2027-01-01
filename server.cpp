@@ -586,35 +586,30 @@ void Server::run()
 			{
 				if (pfds[i].fd == this->serverFd) // handle new connection
 				{
-					int newfd;
-					newfd = accept(this->serverFd, NULL, NULL);	
+					int newfd = accept(this->serverFd, NULL, NULL);	
 					if (newfd == -1)
 					{ 
 						std::cerr << "error: accept\n"; 
 						continue;
 				       	}
-					struct pollfd clientPfd; // new pfd for our client
-					clientPfd.fd = newfd; // we assign the fd
-					std::cout << "new connection: on socket: " << pfds[i].fd << " !\n";
-					std::cout << "we have: " << pfds.size() - 1 << " connections\n";
-					clientPfd.events = POLLIN; // set the events to POLLIN (ready to read)
-					clientPfd.revents = 0; // set the revents
+					Client c;
+					fdClient[newfd] = c;
+					Pfd clientPfd(newfd, POLLIN);
 					pfds.push_back(clientPfd); // new pfds goes into our pfds list
+					std::cout << "we have: " << pfds.size() - 1 << " connections\n";
 				}
 				else // handle client data (request/response)
 				{
-					std::string requestBuffer; // this var need to be client dependant. 
 					char buf[2048]; // buffer for client request 
 					std::cout << "reading from socket " << pfds[i].fd << std::endl;
 					ssize_t bytes_read = recv(pfds[i].fd, buf, sizeof buf, 0);
 					//clients[i].addBytes(bytes_read);
 					std::cout << "Received " << bytes_read << " bytes from client\n";
-					int sender_fd = pfds[i].fd;
 					//int sender_fd = clients[i].fd(); // so we can write back to the current client (pfds[i].fd) 
 					if (bytes_read <= 0)
 					{
 						if (bytes_read == 0)
-							std::cout << "socket " << sender_fd << " hung up\n"; // we reach end of file: nothing else to read for this client.
+							std::cout << "socket " << pfds[i].fd << " hung up\n"; // we reach end of file: nothing else to read for this client.
 						else 
 							std::cerr << "error: recv\n";
 						close(pfds[i].fd); // close the current fd
@@ -622,13 +617,17 @@ void Server::run()
 					}
 					else // we managed to read our client request
 					{
-						requestBuffer.append(buf, bytes_read);
+						int sendfd = pfds[i].fd;
+						fdClient[sendfd].reqBuf.append(buf, bytes_read);
 						// parse and validate request:
+						std::string::size_type pos = fdClient[sendfd].reqBuf.find("\r\n\r\n");
+						if (pos == std::string::npos)
+							continue;
 
 						Request request;
 						//std::cout << "client's request: " << clients[i].request() << std::endl;
 						
-						int parseStatus = request.parse(requestBuffer, this->clientMaxBodySize);	
+						int parseStatus = request.parse(fdClient[sendfd].reqBuf, this->clientMaxBodySize);	
 						if (parseStatus == -1)
 						{
 							//std::cerr << "Error parsing request\n";
@@ -679,7 +678,7 @@ void Server::run()
 						else if (request.method == "DELETE")
 							response = handleDelete(request, *location);
 						std::string message = response.generate();
-						std::cout << "responding to client " << sender_fd << "..." << std::endl;
+						std::cout << "responding to client " << sendfd << "..." << std::endl;
 						send(pfds[i].fd, message.c_str(), message.length(), 0);
 						close(pfds[i].fd);
 						pfds.erase(pfds.begin() + i);
