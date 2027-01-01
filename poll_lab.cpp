@@ -13,6 +13,7 @@
 #include <string>
 #include <cstring>
 #include <netinet/in.h>
+#include <map>
 
 class Pfd: public pollfd
 {
@@ -23,6 +24,12 @@ class Pfd: public pollfd
 			events = event_flag;
 			revents = 0;
 		}
+};
+
+class Client
+{
+	public:
+		std::string reqBuf;
 };
 
 int setup()
@@ -47,58 +54,70 @@ int setup()
 	}
 	if (listen(listenerFd, 10) == -1)
 		return -1;
+	std::cout << "Listening on socket " << listenerFd << "...\n";
 	return listenerFd;
 }
 
-bool processPoll(std::vector<struct pollfd>& pfds, const struct pollfd& pfd, int listenerFd)
+bool processPoll(std::vector<struct pollfd>& pfds, int i, int listenerFd, std::map<int, Client>& fdClientMap)
 {
-	if (pfd.fd == listenerFd)
+	if (pfds[i].fd == listenerFd)
 	{
 		int newfd = accept(listenerFd, NULL, NULL);
 		if (newfd == -1)
 		{
 			std::cerr << "error: accept\n";
+			return false;
 		}
-		else
-		{
-			Pfd clientPfd(listenerFd, POLLIN);
-			pfds.push_back(clientPfd);	
-		}
+		Client c;
+		fdClientMap[newfd] = c;
+		std::cout << "new connection on socket " << newfd << "\n";
+		Pfd clientPfd(newfd, POLLIN);
+		pfds.push_back(clientPfd);	
 	}
 	else 
 	{
-		std::string reqBuf;
-		char buf[2048];
-		ssize_t bytes_read = recv(pfd.fd, buf, sizeof buf, 0);
-		int sendfd = pfd.fd;
+		std::cout << "reading from client: " << pfds[i].fd << std::endl;
+		char buf[25];
+		ssize_t bytes_read = recv(pfds[i].fd, buf, sizeof buf, 0);
 		if (bytes_read <= 0)
 		{
 			if (bytes_read == 0)
-				std::cout << "socket " << sendfd << " hung up\n";
+				std::cout << "socket " << pfds[i].fd << " hung up\n";
 			else
 				std::cerr << "error: recv\n";
-			close(pfd.fd);
+			close(pfds[i].fd);
+			pfds.erase(pfds.begin() + i);
 		}
 		else
 		{
-			reqBuf.append(buf, bytes_read);
-			// parse
-			// send response
-			send(pfd.fd, "keyi", 5, 0);
-			std::cout << "responded to client\n";
-			close(pfd.fd);
+			int sendfd = pfds[i].fd;
+			fdClientMap[sendfd].reqBuf.append(buf, bytes_read);
+			std::cout << "Client request: " <<fdClientMap[sendfd].reqBuf << std::endl;
+			std::string::size_type pos = fdClientMap[sendfd].reqBuf.find("\r\n\r\n");
+			if (pos == std::string::npos)
+				return false;
+			std::string response = "HTTP/1.1 200 OK\r\n";
+			if(send(sendfd, response.c_str(), response.length(), 0) == -1)
+			{
+				std::cerr << "send error\n";
+				return false;
+			}
+			std::cout << "responded " << response << "to client " << sendfd << "\n";
+			close(pfds[i].fd);
+			pfds.erase(pfds.begin() + i);
 		}
 	}
 	return true;
 }
 
-bool mainLoop(std::vector<struct pollfd>& pfds, int listenerFd)
+bool mainLoop(std::vector<struct pollfd>& pfds, int listenerFd, std::map<int, Client>& fdClientMap)
 {
 	for (unsigned int i = 0; i < pfds.size(); i++)
 	{
 		if (pfds[i].revents & (POLLIN | POLLHUP))
 		{
-			processPoll(pfds, pfds[i], listenerFd);
+			if(processPoll(pfds, i, listenerFd, fdClientMap) == false)
+				return false;
 		}
 	}
 	return true;
@@ -108,17 +127,24 @@ void run()
 {
 	int listenerFd = setup();
 
+	std::map<int, Client> fdClientMap;
 	std::vector<struct pollfd> pfds; 
 	Pfd serverPfd(listenerFd, POLLIN);
 	pfds.push_back(serverPfd);
+	int ready = -1;
 	while (true)
 	{
-		if (poll(&pfds[0], pfds.size(), 4) == -1)
+		ready = poll(&pfds[0], pfds.size(), 4);
+		if (ready == -1)
 		{
 			std::cerr << "error: poll\n";
 			exit(1);
 		}
-		mainLoop(pfds, listenerFd);
+		else
+		{
+			if (mainLoop(pfds, listenerFd, fdClientMap) == false)
+				continue;
+		}
 	}
 }
 

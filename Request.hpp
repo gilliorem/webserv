@@ -17,16 +17,15 @@ class Request
 		std::string method;
 		std::string path;
 		std::string version;
-        std::map<std::string, std::string> headers;
-        std::string body;
+		std::map<std::string, std::string> headers;
+		std::string body;
+		int parse(const std::string& buffer, size_t clientMaxBodySize);
 
-        int parse(const std::string& buffer, size_t clientMaxBodySize);
-
-    private:
-        bool checkMethod(const std::string& method) const;
-        bool checkPath(const std::string& path) const;
-        bool checkVersion(const std::string& version) const;        
-        bool parseContentLength(const std::string& value, size_t& length) const;
+	private:
+		bool checkMethod(const std::string& method) const;
+		bool checkPath(const std::string& path) const;
+		bool checkVersion(const std::string& version) const;        
+		bool parseContentLength(const std::string& value, size_t& length) const;
 };
 
 #endif

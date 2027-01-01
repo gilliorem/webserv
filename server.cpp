@@ -616,11 +616,7 @@ void Server::run()
 						if (bytes_read == 0)
 							std::cout << "socket " << sender_fd << " hung up\n"; // we reach end of file: nothing else to read for this client.
 						else 
-						{ 
 							std::cerr << "error: recv\n";
-						       	close(pfds[i].fd); 
-							pfds.erase(pfds.begin() + i);
-						} 
 						close(pfds[i].fd); // close the current fd
 						pfds.erase(pfds.begin() + i); // remove the client that is done.
 					}
@@ -628,8 +624,10 @@ void Server::run()
 					{
 						requestBuffer.append(buf, bytes_read);
 						// parse and validate request:
+
 						Request request;
 						//std::cout << "client's request: " << clients[i].request() << std::endl;
+						
 						int parseStatus = request.parse(requestBuffer, this->clientMaxBodySize);	
 						if (parseStatus == -1)
 						{

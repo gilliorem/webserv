@@ -200,10 +200,10 @@ the requestBuffer
 `(
   printf "GET /index.html HTTP/1.1\r\n"
   sleep 2
-  printf "Host: localhost:3490\r\n"
+  printf "Host: localhost:8080\r\n"
   sleep 2
   printf "\r\n"
-) | nc localhost 3490
+) | nc localhost 8080
 `
 use telnet:
 `telnet localhost 8080`
