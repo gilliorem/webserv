@@ -87,7 +87,6 @@ bool Server::setup()
 	return true;
 }
 
-// bu dong
 const LocationConfig* Server::findLocation(const std::string& path) const
 {
     const LocationConfig* best = NULL;
@@ -104,7 +103,7 @@ const LocationConfig* Server::findLocation(const std::string& path) const
     }
     return best;
 }
-
+ 
 std::string Server::findCgiHandler(const std::string& path, const LocationConfig& location) const
 {
     std::string::size_type pos = path.rfind('.');
@@ -152,8 +151,13 @@ std::string Server::buildAllowHeader(const LocationConfig& location) const
 
 std::string Server::buildFilePath(const std::string& path, const LocationConfig& location) const
 {
+    std::cout << "Path: " << path << std::endl;
     std::string relativePath = path.substr(location.path.size());
-    std::string locationRoot = location.root;
+    std::string locationRoot = "." + location.path;
+    std::cout << "location Path: " << location.path << std::endl;
+    std::cout << "location Root: " << locationRoot << std::endl;
+    std::cout << "relative path: " << relativePath << std::endl;
+
 
     if (locationRoot[locationRoot.size() - 1] != '/')
         locationRoot += "/";
@@ -182,7 +186,7 @@ std::string Server::buildUploadPath(const std::string& path, const LocationConfi
 }
 
 // TODO: fix the path when click the file
-bool generateDirectoryList(const std::string& path, std::string& content)
+bool generateDirectoryList(const std::string& path, std::string& content, const LocationConfig& lcfg)
 {
     std::cout << "Open a directory: " << path << std::endl;
 
@@ -216,7 +220,7 @@ bool generateDirectoryList(const std::string& path, std::string& content)
         std::string name = entry->d_name;
 
         if (name != "." && name != "..")
-            html << "<li><a href=\"" << name << "\">" << name << "</a></li>";
+            html << "<li><a href=\"" << lcfg.root << "/" << name << "\">" << name << "</a></li>";
 
         entry = readdir(dir);
     }
@@ -327,6 +331,7 @@ Response Server::createRedirectResponse(const LocationConfig& location) const
 
 Response Server::handleGet(const Request& request, const LocationConfig& location) const
 {
+	std::cout << "handle get\n";
     // Build the filesystem path
     std::string filePath = buildFilePath(request.path, location);
     std::cout << "File path: " << filePath << std::endl;
@@ -355,7 +360,7 @@ Response Server::handleGet(const Request& request, const LocationConfig& locatio
             std::string list;
 
             // Generate directory listings when auindex is enabled
-            if (generateDirectoryList(filePath, list))
+            if (generateDirectoryList(filePath, list, location))
             {
                 Response response(200, list);
                 response.headers["Content-Type"] = "text/html";
@@ -364,7 +369,11 @@ Response Server::handleGet(const Request& request, const LocationConfig& locatio
             return createErrorResponse(403);
         }
         else
+	{
+
             return createErrorResponse(403);
+	}
+
     }
     else if (!S_ISREG(fileInfo.st_mode))
         return createErrorResponse(403);
@@ -567,7 +576,7 @@ void Server::run()
 					// Receive and accumulate client requests
 					// One recv() does not necessarily receive one complete HTTP request
 					ssize_t bytes_read = recv(pfds[i].fd, buf, sizeof buf, 0);
-					std::cout << "Received " << bytes_read << " bytes from client\n";
+					//std::cout << "Received " << bytes_read << " bytes from client\n";
 					if (bytes_read <= 0)
 					{
 						if (bytes_read == 0)
@@ -588,42 +597,52 @@ void Server::run()
 
 						int parseStatus = request.parse(fdClient[sendfd].reqBuf, this->clientMaxBodySize);	
 
-						// Incomplete, wait for more data
+						// Incomplete request, we keep reading
 						if (parseStatus == -1)
 						{
-							std::cout << "Keep reading...until... ?\n";
+							//std::cout << "Keep reading...\n";
 							continue;
 						}
 
 						// Rejected (400, 413...), prepare error response
+						int sendstatus = -1;
 						if (parseStatus != 0)
 						{
 							Response response = createErrorResponse(parseStatus);
 							std::string message = response.generate();
 
 							// One send() does not guarantee that the entire response has been sent
-							send(pfds[i].fd, message.c_str(), message.length(), 0);
+							sendstatus = send(pfds[i].fd, message.c_str(), message.length(), 0);
+							if (sendstatus == -1)
+							{
+								std::cerr << "error: send\n";
+							}
 							close(pfds[i].fd);
 							pfds.erase(pfds.begin() + i);
 							continue;
 						}
 
 						//  Complete, process request
-						const LocationConfig* location = findLocation(request.path); // why is it pointer ?
+						const LocationConfig* location = findLocation(request.path); // why is it pointer? yes I am aksing you, Jack.
 						if (location == NULL)
 						{
 							Response response = createErrorResponse(404);
 							std::string message = response.generate();
-							send(pfds[i].fd, message.c_str(), message.length(), 0);
+							sendstatus = send(pfds[i].fd, message.c_str(), message.length(), 0);
+							if (sendstatus == -1)
+								std::cerr << "error: send\n";
 							close(pfds[i].fd);
+							pfds.erase(pfds.begin() + i);
 							continue;
 						}
 						if (!isAllowedMethod(request.method, *location))
 						{
 							Response response = createErrorResponse(405);
-							response.headers["Allow"] = buildAllowHeader(*location); // ?
+							response.headers["Allow"] = buildAllowHeader(*location); // ? You got it ? ... Jack, Jack ? are you here ? JAAAAAAAACKKKKK
 							std::string message = response.generate();
-							send(pfds[i].fd, message.c_str(), message.length(), 0);
+							sendstatus = send(pfds[i].fd, message.c_str(), message.length(), 0);
+							if (sendstatus == -1)
+								std::cerr << "error: send\n";
 							close(pfds[i].fd);
 							pfds.erase(pfds.begin() + i);
 							continue;
@@ -638,8 +657,10 @@ void Server::run()
 						else if (request.method == "DELETE")
 							response = handleDelete(request, *location);
 						std::string message = response.generate();
-						std::cout << "responding to client " << sendfd << "..." << std::endl;
-						send(pfds[i].fd, message.c_str(), message.length(), 0);
+						//std::cout << "responding to client " << sendfd << "..." << std::endl;
+						sendstatus = send(pfds[i].fd, message.c_str(), message.length(), 0);
+						if (sendstatus == -1)
+							std::cerr << "error: send\n"; 
 						close(pfds[i].fd);
 						pfds.erase(pfds.begin() + i);
 					}

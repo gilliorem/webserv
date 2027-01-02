@@ -8,20 +8,20 @@
 
 struct LocationConfig
 {
-    std::string path;
-    std::string root;
-    bool autoindex;
-    std::string index;
-    int returnCode;
-    std::string returnTarget;
-    std::string uploadStore;
-    std::map<std::string, std::string> cgiHandlers;
-    std::vector<std::string> methods;
+	std::string path;
+	std::string root;
+	bool autoindex;
+	std::string index;
+	int returnCode;
+	std::string returnTarget;
+	std::string uploadStore;
+	std::map<std::string, std::string> cgiHandlers;
+	std::vector<std::string> methods;
 
-    LocationConfig(): path("/"), root("."), autoindex(false), index("index.html"), returnCode(0), returnTarget(""), uploadStore("")
-    {
-        methods.push_back("GET");
-    }
+	LocationConfig(): path("/"), root("."), autoindex(false), index("index.html"), returnCode(0), returnTarget(""), uploadStore("")
+	{
+		methods.push_back("GET");
+	}
 };
 
 struct ServerConfig

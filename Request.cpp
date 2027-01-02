@@ -21,14 +21,14 @@ bool Request::checkPath(const std::string& path) const
 		return false;
 	}
 
-    // URL syntax validation
-    if (path[0] != '/')
-        return false;
+	// URL syntax validation
+	if (path[0] != '/')
+		return false;
 
-    if (path.find("..") != std::string::npos)
-        return false;
+	if (path.find("..") != std::string::npos)
+		return false;
 
-    return true;
+	return true;
 }
 
 bool Request::checkVersion(const std::string& version) const
@@ -74,13 +74,13 @@ int Request::parse(const std::string& buffer, size_t clientMaxBodySize)
     std::string header = buffer.substr(0, pos);
     std::string body = buffer.substr(pos + 4);
 
-    std::cout << "header: " << header << std::endl;
-    std::cout << "body: " << body << std::endl;
+    //std::cout << "header: " << header << std::endl;
+    //std::cout << "body: " << body << std::endl;
 
     std::vector<std::string> headerLines = split(header, "\r\n"); // store our lines
 
     // Request firstLine: GET / HTTP/1.1
-    std::cout << "first line: " << headerLines[0] << std::endl;
+    //std::cout << "first line: " << headerLines[0] << std::endl;
     this->firstLine = split(headerLines[0], " ");
 
     if (this->firstLine.size() != 3)
@@ -101,14 +101,14 @@ int Request::parse(const std::string& buffer, size_t clientMaxBodySize)
     // Request Headers
     for (size_t i = 1; i < headerLines.size(); i++)
     {
-        std::cout << "headerLines[" << i << "]: \n";
+        //std::cout << "headerLines[" << i << "]: \n";
         std::vector<std::string> key_value = split(headerLines[i], ": ");
 
         if (key_value.size() < 2)
             return 400;
 
-        std::cout << "key: " << key_value[0] << std::endl;
-        std::cout << "value: " << key_value[1] << std::endl;
+        //std::cout << "key: " << key_value[0] << std::endl;
+        //std::cout << "value: " << key_value[1] << std::endl;
         this->headers[key_value[0]] = key_value[1];
     }
 
@@ -124,8 +124,8 @@ int Request::parse(const std::string& buffer, size_t clientMaxBodySize)
                 return 400;
     }
 
-    std::cout << "Content-Length: " << contentLength << std::endl;
-    std::cout << "Received body size: " << body.size() << std::endl;
+    //std::cout << "Content-Length: " << contentLength << std::endl;
+    //std::cout << "Received body size: " << body.size() << std::endl;
 
     if (contentLength > clientMaxBodySize)
         return 413;
@@ -140,6 +140,6 @@ int Request::parse(const std::string& buffer, size_t clientMaxBodySize)
 
     // Request Body
     this->body = body;
-    std::cout << "Request has been read successfully\n";
+    //std::cout << "Request has been read successfully\n";
     return 0;
 }

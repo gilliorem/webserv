@@ -29,12 +29,13 @@ class Server
         bool isAllowedMethod(const std::string& method, const LocationConfig& location) const;
         std::string buildAllowHeader(const LocationConfig& location) const;
 
+
     private:
         // Prevent copying an object that owns a socket
         Server(const Server&);
         Server& operator=(const Server&);
 
-        const LocationConfig* findLocation(const std::string& path) const;
+	const LocationConfig* findLocation(const std::string& path) const;
         std::string findCgiHandler(const std::string& path, const LocationConfig& location) const;
         std::string buildFilePath(const std::string& path, const LocationConfig& location) const;
         std::string buildUploadPath(const std::string& path, const LocationConfig& location) const;

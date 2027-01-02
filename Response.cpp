@@ -41,7 +41,7 @@ std::string Response::getStatusText() const
 
 std::string Response::generate()
 {
-    std::string response;
+    std::string message;
 
     std::stringstream ss;
     ss << statusCode;
@@ -49,18 +49,18 @@ std::string Response::generate()
     std::stringstream ssSize;
     ssSize << body.size();
 
-    response += "HTTP/1.1 " + ss.str() + " " + getStatusText() + "\r\n";
+    message += "HTTP/1.1 " + ss.str() + " " + getStatusText() + "\r\n";
 
     if (this->statusCode != 204)
-        response += "Content-Length: " + ssSize.str() + "\r\n";
+        message += "Content-Length: " + ssSize.str() + "\r\n";
     
     for (std::map<std::string, std::string>::const_iterator it = headers.begin(); it != headers.end(); ++it)
-        response += it->first + ": " + it->second + "\r\n";
+        message += it->first + ": " + it->second + "\r\n";
     
-    response += "\r\n";
+    message += "\r\n";
     
     if (this->statusCode != 204)
-        response += body;
+        message += body;
 
-    return response;
+    return message;
 }
